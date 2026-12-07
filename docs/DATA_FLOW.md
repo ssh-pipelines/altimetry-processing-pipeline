@@ -46,7 +46,7 @@ flowchart TB
         HY2A["<b>HY-2A</b><br/>TBD → TBD"]
         CRYO["<b>Cryosat-2</b><br/>2010-07-16 → 2026-07-12"]
         ENVI["<b>Envisat</b><br/>2002-05-14 → 2012-04-08"]
-        ERS2["<b>ERS-2</b><br/>TBD → TBD"]
+        ERS2["<b>ERS-2</b><br/>1995-05-15 → 2003-06-22"]
         ERS1["<b>ERS-1</b><br/>1992-10-25 → 1996-06-01"]
         NSSHREF[/"NASA-SSH reference-mission along-track product<br/><code>products/NASA-SSH/along_track/</code><br/><i>required for crossovers</i>"/]
 

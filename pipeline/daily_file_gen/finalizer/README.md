@@ -96,6 +96,7 @@ Current sources:
 | C2     | high_latitude  | 0.0     | 0.0199            | 2010-07-16 | 2026-07-12 |
 | ENVI   | high_latitude  | 0.0     | 0.0238            | 2002-05-14 | 2012-04-08 |
 | AL     | high_latitude  | 0.0     | 0.0153            | 2013-03-14 | 2026-10-05 |
+| ERS2   | high_latitude  | 0.0     | 0.0200            | 1995-05-15 | 2003-06-22 |
 
 To add a new source, create/extend its `utilities/sources/{source}.yaml` profile with a `common` block and a `finalizer:` section. No code changes required.
 

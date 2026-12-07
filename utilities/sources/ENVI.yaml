@@ -1,9 +1,9 @@
 common:
   product_type: high_latitude
   discovery_type: thredds
-  # Being onboarded in dev. A manual dev run needs true (start_run refuses a
-  # line with no enabled contributor).
-  enabled: true
+  # Onboarded in dev; off until Envisat goes to production. A manual dev run
+  # needs true (start_run refuses a line with no enabled contributor).
+  enabled: false
   # First and last granule in the catalog as of 2026-11-24; the mission ended in
   # 2012. Two orbit phases, both in scope as one range: the 35-day repeat orbit,
   # cycles 6-94 (1002 passes; cycle 94 ends at pass 145 on 2010-10-23), and the
@@ -49,7 +49,9 @@ finalizer:
   # intermission_bias (read from common). For L2P the intermission bias is the
   # absolute tie, so offset is a deliberate no-op.
   offset: 0.0
-  # Inherited; to be checked against the p2 reference crossover statistics.
+  # Inherited unchanged. Over 96711 passes of p2 reference crossovers
+  # (2002-05-14..2012-04-08), per-pass |mean| p99 0.026 m and RMS p99 0.067 m;
+  # one pass flagged (cycle 21 pass 240, 2003-10-29).
   pass_flag:
     mean_num: 15.0
     rms_num: 25.0

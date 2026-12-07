@@ -18,7 +18,15 @@ common:
   # (6.7437 km/s, 79 passes, p5-p95 6.7403-6.7463). The 0.36% step is the 2010
   # orbit lowering.
   ground_speed: 6.7399   # km/s, median ground speed over 143 long passes, both windows (tools/compute_ground_speed.py)
-  intermission_bias: 0   # PLACEHOLDER: measured from the pass 2 p1 crossovers
+  # Per phase, the median is 0.0238 (3278633 crossovers, 2002-05-14..2010-10-25)
+  # and 0.0238 (623140, 2010-10-26..2012-04-08), so one value covers both. The
+  # Theil-Sen trend is +0.13 mm/yr. The 90-day low-pass departs by up to ~1 cm in
+  # 2002-11..2003-04 (cycles 11-15, high), 2006-07 (cycle 49, low),
+  # 2008-10..2009-04 (cycles 72-77, high) and 2009-12..2010-04 (cycles 84-88,
+  # high). These are months-long and absorbed by the reference OER. The median
+  # by latitude runs from ~11 mm at the equator to ~30 mm at 60S, steady across
+  # the record.
+  intermission_bias: 0.0238   # m, median (ssh1 - ssh2) over 3901773 reference crossovers vs NASA-SSH, 2002-05-14..2012-04-08 p1 (tools/compute_intermission_bias.py)
   sample_period: 1.114000   # s, median sample step over 797 passes, both windows; 1.114008 and 1.114000 per phase
   # tools/compute_sampling_drift.py, same windows: local period within 0.001%, ambiguous-gap samples 0% (worst cycle 0%)
   collections:

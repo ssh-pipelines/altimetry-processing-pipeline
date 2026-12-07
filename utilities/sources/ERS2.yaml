@@ -15,7 +15,13 @@ common:
   end_date: "2003-06-22"
   # 5th-95th percentile across the long passes 6.7226-6.7287.
   ground_speed: 6.7275   # km/s, median ground speed over 51 long passes, 2000-05-10..2000-05-24 P1 (tools/compute_ground_speed.py)
-  intermission_bias: 0   # PLACEHOLDER, measured from p1 reference crossovers (tools/compute_intermission_bias.py)
+  # The Theil-Sen trend is +0.05 mm/yr. Yearly medians run 11.6 (2001) to 25.8 mm
+  # (1999). The 90-day low-pass is ~+1 cm high over 1998-04..1999-12 (cycles
+  # 32-48) and dips to -7 mm in 2001-02..03 (cycles 61-62), after the longest
+  # upstream gap. The median by latitude flattens and then falls in the north:
+  # the 10-degree band range is 9 mm over 1995-05..1998-03, 22 mm over
+  # 1998-04..2000-12 and 31 mm over 2001-01..2003-06.
+  intermission_bias: 0.0200   # m, median (ssh1 - ssh2) over 3062973 reference crossovers vs NASA-SSH, 1995-05-15..2003-06-22 p1 (tools/compute_intermission_bias.py)
   sample_period: 0.980468   # s, median sample step over 431 passes, same window (tools/compute_ground_speed.py)
   # tools/compute_sampling_drift.py, same window: local period within 0.025%, ambiguous-gap samples 0.29%
   collections:

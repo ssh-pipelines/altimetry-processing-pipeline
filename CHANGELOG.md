@@ -29,6 +29,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   reference crossovers (0.0199 and 0.0198 m per phase). The inherited pass-flag
   thresholds flag one of 164,102 passes. It is **disabled** (`enabled: false`,
   schedule staged with `cron: TBD`) until it goes to production.
+- Envisat as a `high_latitude` source (`utilities/sources/ENVI.yaml`), 2002-05-14
+  through 2012-04-08 from the AVISO `dataset-l2p-uncross-calibrated-ntc-sla-en`
+  collection, both orbit phases (cycles 6-94 and, after the 2010 orbit lowering,
+  95-113) as one date range. Its constants are measured: `sample_period` 1.114000 s,
+  `ground_speed` 6.7399 km/s, and `intermission_bias` 0.0238 m over 3,901,773
+  reference crossovers (0.0238 m in each phase). The inherited pass-flag thresholds
+  flag one of 96,711 passes. It is **disabled** (`enabled: false`, schedule staged
+  with `cron: TBD`) until it goes to production.
 - SARAL/AltiKa as a `high_latitude` source (`utilities/sources/AL.yaml`), 2013-03-14
   through 2026-10-05 from the AVISO `dataset-l2p-uncross-calibrated-ntc-sla-al`
   collection, both orbit phases (the 35-day repeat orbit, cycles 1-35, and the

@@ -43,3 +43,8 @@ schedules:
     enabled: false
     input:
       published_product: NASA-SSH_ENVI
+  nasa-ssh-al:
+    cron: "TBD"
+    enabled: false
+    input:
+      published_product: NASA-SSH_AL

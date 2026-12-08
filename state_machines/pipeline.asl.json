@@ -66,7 +66,7 @@
             "Choices": [
               {
                 "Next": "Publish Along Track",
-                "Condition": "{% $states.input.Output.job_count > 0 %}"
+                "Condition": "{% $states.input.Output.published_job_count > 0 %}"
               }
             ],
             "Default": "No Jobs"
@@ -83,7 +83,7 @@
             "Resource": "arn:aws:states:::states:startExecution.sync:2",
             "Arguments": {
               "StateMachineArn": "arn:aws:states:${AWS_REGION}:${AWS_ACCOUNT_ID}:stateMachine:nasa-ssh-pipeline-${STAGE}-publisher-sm",
-              "Input": "{% $merge([$states.input.Output, { 'family': 'along_track' }]) %}"
+              "Input": "{% $merge([$states.input.Output, { 'family': 'along_track', 'jobs_key': $states.input.Output.published_jobs_key }]) %}"
             },
             "Output": "{% $states.input.Output %}",
             "End": true,

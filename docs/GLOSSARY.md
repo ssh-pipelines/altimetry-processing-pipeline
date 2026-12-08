@@ -64,6 +64,14 @@ _Avoid_: released product, official product, public product
 The internal area of the bucket: per-**Source** working state under `daily_files/{p1,p2,p3}/`, plus `crossovers/`, `oer/`, `bad_passes/`, `simple_grids/`, `enso_grids/`, `maps/` and `pipeline_runs/`. Effectively a cache — reproducible from upstream via `force_update`, and never an address a consumer is pointed at. The complement of `products/` ([ADR 0008](adr/0008-published-products-prefix.md)).
 _Avoid_: intermediate (fine for one file, wrong for the area), working bucket, scratch
 
+**Published range**:
+The dates a **Source** publishes: `published_start`/`published_end` in its `common` section, inside and defaulting to its processing range (`start_date`/`end_date`). The contested-date guards compare published ranges, not processing ranges ([ADR 0015](adr/0015-published-range-and-staging-only-dates.md)).
+_Avoid_: release window, publication window
+
+**Staging-only date**:
+A date in a **Source**'s processing range but outside its **Published range**. It runs daily_file, xover and OER so a handoff neighbour's self-crossover windows are complete, and is never finalized or published. Listed in `jobs.json`, absent from `published_jobs.json`.
+_Avoid_: buffer date, internal date, overlap date
+
 **Contributor**:
 A **Published product** read as gridding input. The simple gridder takes a contributor *list* and an independent `publish_as`, so what a grid reads and what it becomes are separate facts. Contributors are always published products, never **Staging** files. The word is also used for the Sources feeding one published along-track line, where the sense is the same: an input to a composition that is not itself the composition.
 _Avoid_: source (the whole point is that these are different kinds of thing), input product

@@ -131,9 +131,9 @@ Fields that must be re-derived rather than inherited:
   over-flag. Inherit them to begin with, then recalibrate against the p2 crossover
   statistics (step 7).
 - **`xover.cycle_length`** — this is the **reference** mission's repeat period, not
-  the new source's. On the reference path it is only used as the origin-split gap
-  threshold in `find_reference_crossovers`. Inheriting `9.9156` is correct; say so in
-  a comment, because it reads like a bug otherwise.
+  the new source's. The reference path does not read it (ADR 0014); the xover schema
+  requires it. Inheriting `9.9156` is correct; say so in a comment, because it reads
+  like a bug otherwise.
 
 ### Check the orbit-phase structure before trusting one date range
 

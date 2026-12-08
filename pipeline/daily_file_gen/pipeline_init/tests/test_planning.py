@@ -5,7 +5,12 @@ from unittest.mock import MagicMock, patch
 
 from config.source_config import get_source_config
 from enumeration.base import GranuleRef
-from planning import dates_to_plan, plan_jobs, write_manifest
+from planning import (
+    dates_to_plan,
+    plan_jobs,
+    scan_existing_xover_p2_mod_times,
+    write_manifest,
+)
 
 
 class TestPlanJobs(unittest.TestCase):
@@ -152,8 +157,9 @@ class TestInteriorGaps(unittest.TestCase):
         gap_job = next(job for job in jobs if job["date"] == "2019-02-28")
         self.assertEqual(gap_job["granules"], [])
 
+    @patch("planning.scan_existing_xover_p2_mod_times", return_value={})
     @patch("planning.scan_existing_p3_mod_times", return_value={})
-    def test_trailing_dates_without_granules_are_not_planned(self, _scan):
+    def test_trailing_dates_without_granules_are_not_planned(self, _scan, _xscan):
         """Upstream latency, not a real gap — writing empties here would churn grids."""
         cfg = get_source_config("GSFC")
         refs = [_ref(date(2025, 6, 30), "s3://b/last.nc")]
@@ -201,8 +207,9 @@ class TestWriteManifest(unittest.TestCase):
                 "test-bucket",
                 "S6",
                 run_id,
-                [{"date": "2026-02-09"}],
+                [{"date": "2026-02-09"}, {"date": "2026-02-10"}],
                 {"force_update": False},
+                published_jobs=[{"date": "2026-02-10"}],
             )
         return key, {c.kwargs["Key"]: c.kwargs["Body"] for c in s3.put_object.call_args_list}
 
@@ -219,4 +226,89 @@ class TestWriteManifest(unittest.TestCase):
         directly, so the params must not be folded into it."""
         _key, written = self._write()
         body = written["pipeline_runs/S6/20260219T120000/jobs.json"]
-        self.assertEqual(json.loads(body), [{"date": "2026-02-09"}])
+        self.assertEqual(json.loads(body), [{"date": "2026-02-09"}, {"date": "2026-02-10"}])
+
+    def test_published_manifest_is_a_sibling(self):
+        _key, written = self._write()
+        body = written["pipeline_runs/S6/20260219T120000/published_jobs.json"]
+        self.assertEqual(json.loads(body), [{"date": "2026-02-10"}])
+
+
+class TestScanExistingXoverP2(unittest.TestCase):
+    """Runs the real filename match against listed keys. The planning tests
+    patch the scanner out, which is how a regex that matched nothing shipped:
+    re.escape turned the hyphenated sentinel date into `1900\\-01\\-01`, so the
+    date substitution was a no-op and every staging-only date was replanned."""
+
+    def _scan(self, keys, start=date(2025, 12, 10), end=date(2025, 12, 31)):
+        mod = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        paginator = MagicMock()
+        paginator.paginate.return_value = [{"Contents": [{"Key": k, "LastModified": mod} for k in keys]}]
+        with patch("planning._s3") as s3:
+            s3.get_paginator.return_value = paginator
+            return scan_existing_xover_p2_mod_times("b", get_source_config("S6"), start, end)
+
+    def test_matches_crossover_filenames(self):
+        found = self._scan(
+            [
+                "crossovers/p2/S6/2025/xovers_S6-2025-12-10.nc",
+                "crossovers/p2/S6/2025/xovers_S6-2025-12-20.nc",
+            ]
+        )
+        self.assertEqual(set(found), {date(2025, 12, 10), date(2025, 12, 20)})
+
+    def test_ignores_other_sources_and_dates_outside_the_window(self):
+        found = self._scan(
+            [
+                "crossovers/p2/S6/2025/xovers_S6B-2025-12-11.nc",
+                "crossovers/p2/S6/2025/xovers_S6-2025-12-01.nc",
+                "crossovers/p2/S6/2025/notes.txt",
+            ]
+        )
+        self.assertEqual(found, {})
+
+
+class TestStagingOnlyPlanning(unittest.TestCase):
+    """A staging-only date never gets a P3 (ADR 0015), so its p2 crossover file
+    stands in for the P3 in the up-to-date check. S6 is staged from 2025-12-10
+    and published from 2025-12-21."""
+
+    def _plan(self, p3, xover, start=date(2025, 12, 19), end=date(2025, 12, 22)):
+        refs = [_ref(start + timedelta(i), f"s3://b/{i}.nc") for i in range((end - start).days + 1)]
+        enumerator = MagicMock()
+        enumerator.enumerate.return_value = refs
+        with patch("planning.build_enumerator", return_value=enumerator), patch(
+            "planning.scan_existing_p3_mod_times", return_value=p3
+        ), patch("planning.scan_existing_xover_p2_mod_times", return_value=xover) as xscan:
+            jobs = plan_jobs(get_source_config("S6"), "b", start, end, False)
+        return [j["date"] for j in jobs], xscan
+
+    def test_current_xover_skips_a_staging_only_date(self):
+        later = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        planned, _ = self._plan(
+            p3={date(2025, 12, 21): later, date(2025, 12, 22): later},
+            xover={date(2025, 12, 19): later, date(2025, 12, 20): later},
+        )
+        self.assertEqual(planned, [])
+
+    def test_stale_xover_replans_a_staging_only_date(self):
+        later = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        earlier = datetime(2025, 1, 1, tzinfo=timezone.utc)
+        planned, _ = self._plan(
+            p3={date(2025, 12, 21): later, date(2025, 12, 22): later},
+            xover={date(2025, 12, 19): earlier, date(2025, 12, 20): later},
+        )
+        self.assertEqual(planned, ["2025-12-19"])
+
+    def test_xover_does_not_stand_in_for_a_published_p3(self):
+        later = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        planned, _ = self._plan(
+            p3={},
+            xover={d: later for d in (date(2025, 12, 19), date(2025, 12, 20),
+                                      date(2025, 12, 21), date(2025, 12, 22))},
+        )
+        self.assertEqual(planned, ["2025-12-21", "2025-12-22"])
+
+    def test_published_only_window_does_not_list_crossovers(self):
+        _planned, xscan = self._plan(p3={}, xover={}, start=date(2026, 2, 1), end=date(2026, 2, 2))
+        xscan.assert_not_called()

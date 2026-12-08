@@ -5,6 +5,7 @@ from datetime import date
 from config.source_config import get_available_sources, get_source_config
 from planning import daily_file_end_date, plan_jobs, write_manifest
 
+from utilities.pipeline_layout import published_jobs_manifest_key
 from utilities.products import published_identity
 
 
@@ -79,7 +80,13 @@ def handler(event, context):
     else:
         jobs = plan_jobs(config, bucket, start, end, force_update)
 
-    logging.info(f"Generated {len(jobs)} jobs for processing")
+    published_start, published_end = config.published_range()
+    published_jobs = [
+        j for j in jobs if not config.is_staging_only(date.fromisoformat(j["date"]))
+    ]
+    logging.info(
+        f"Generated {len(jobs)} jobs for processing, {len(published_jobs)} in the published range"
+    )
 
     # What the window resolved to *for this Source* after defaulting and capping
     # to its date range. The given overrides are recorded too, but the run-level
@@ -93,9 +100,13 @@ def handler(event, context):
         "defaults_used": not (event.get("start") or event.get("end")),
         "resolved_start": start.isoformat(),
         "resolved_end": end.isoformat(),
+        "published_start": published_start.isoformat(),
+        "published_end": None if published_end == date.max else published_end.isoformat(),
     }
 
-    jobs_key = write_manifest(bucket, source, run_id, jobs, run_params)
+    jobs_key = write_manifest(
+        bucket, source, run_id, jobs, run_params, published_jobs=published_jobs
+    )
 
     # `published_product` rather than a publish gate: every source publishes, and
     # which line it publishes to follows from its product_type. Echoed back
@@ -109,4 +120,6 @@ def handler(event, context):
         "run_id": run_id,
         "published_product": published_identity(config),
         "job_count": len(jobs),
+        "published_jobs_key": published_jobs_manifest_key(source, run_id),
+        "published_job_count": len(published_jobs),
     }

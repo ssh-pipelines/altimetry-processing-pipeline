@@ -209,6 +209,57 @@ class TestEnabled(unittest.TestCase):
                 self.assertFalse(get_source_profile(source).enabled)
 
 
+class TestPublishedRange(unittest.TestCase):
+    """The published range sits inside the processing range and defaults to it;
+    dates between the two are staging-only (ADR 0015)."""
+
+    @staticmethod
+    def _load(common):
+        raw = {"common": {"product_type": "reference", **common}}
+        with patch("utilities.source_profile._load_yaml", return_value=raw):
+            return load_source_config(SourceCommon, None, "X")
+
+    def test_defaults_to_the_processing_range(self):
+        cfg = self._load({"start_date": "2020-01-01", "end_date": "2021-01-01"})
+        self.assertEqual(cfg.published_range(), (date(2020, 1, 1), date(2021, 1, 1)))
+        self.assertTrue(cfg.is_published(date(2020, 1, 1)))
+
+    def test_open_end_is_date_max(self):
+        cfg = self._load({"start_date": "2020-01-01"})
+        self.assertEqual(cfg.published_range()[1], date.max)
+
+    def test_parses_and_narrows(self):
+        cfg = self._load(
+            {
+                "start_date": "2025-12-10",
+                "published_start": "2025-12-21",
+            }
+        )
+        self.assertFalse(cfg.is_published(date(2025, 12, 20)))
+        self.assertTrue(cfg.is_published(date(2025, 12, 21)))
+
+    def test_start_after_end_is_rejected(self):
+        with self.assertRaises(ValueError):
+            self._load(
+                {
+                    "start_date": "2020-01-01",
+                    "published_start": "2020-06-01",
+                    "published_end": "2020-05-01",
+                }
+            )
+
+    def test_outside_the_processing_range_is_rejected(self):
+        for extra in ({"published_start": "2019-12-31"}, {"published_end": "2021-01-02"}):
+            with self.subTest(**extra), self.assertRaises(ValueError):
+                self._load({"start_date": "2020-01-01", "end_date": "2021-01-01", **extra})
+
+    def test_gsfc_and_s6_handoff(self):
+        gsfc, s6 = get_source_profile("GSFC"), get_source_profile("S6")
+        self.assertEqual(gsfc.published_range()[1], date(2025, 12, 20))
+        self.assertEqual(s6.published_range()[0], date(2025, 12, 21))
+        self.assertLess(s6.start_date, s6.published_range()[0])
+
+
 class TestSamplePeriod(unittest.TestCase):
     """`sample_period` is a platform fact declared in `common`, so it reaches
     every stage config through SourceCommon."""

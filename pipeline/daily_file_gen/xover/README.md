@@ -69,7 +69,10 @@ in the type-specific load / search / to_dataset steps. Everything else is shared
    crossing tracks and calls `xover_ssh()` per pair. `find_self_crossovers()` pairs a
    source against itself (different cycle, opposite pass direction, within one orbital
    cycle); `find_reference_crossovers()` pairs the high-lat window against the reference
-   window and interpolates the reference SSH *in time* to the high-lat crossover time.
+   window and interpolates the reference SSH *in time* to the high-lat crossover time,
+   through the nearest before/after crossings of the same reference pass number. The
+   bracket may span contributing missions: GSFC and S6 share pass numbers and ground
+   tracks but not cycle numbers ([ADR 0014](../../../docs/adr/0014-reference-brackets-span-contributors.md)).
 3. **`xover_ssh()`** — Geometric crossover detection between two ground tracks. Finds
    where latitude-interpolated tracks cross, interpolates SSH and time at the
    intersection, and rejects crossovers where the nearest real data point is beyond a
@@ -89,7 +92,7 @@ Orbital parameters live in the `xover:` section of `utilities/sources/{source}.y
 | Parameter        | Description                                            |
 |------------------|--------------------------------------------------------|
 | `crossover_type` | `self` or `reference` — selects the spec (see above)   |
-| `cycle_length`   | Orbital repeat period in days (used as max time diff)  |
+| `cycle_length`   | Orbital repeat period in days (used as max time diff). Required but not read on the `reference` path |
 | `window_size`    | Days of data to load. Forward-looking for `self`; reinterpreted as a **centered ±** window for `reference` |
 | `window_padding` | Extra days to pad the window                           |
 | `max_pass_number`| Maximum pass number for the satellite                  |

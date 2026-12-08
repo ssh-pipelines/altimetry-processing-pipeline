@@ -74,7 +74,7 @@ Filename prefix is determined by the global source registry (`utilities/source_p
 
 Each source is configured in a single profile at `utilities/sources/{source}.yaml`, split into two levels within that file:
 
-**`common` block** — source-identity fields inherited by every stage (`utilities/source_profile.py`): `product_type`, `enabled`, `start_date`, `end_date`, `intermission_bias`, etc.
+**`common` block** — source-identity fields inherited by every stage (`utilities/source_profile.py`): `product_type`, `enabled`, `start_date`, `end_date`, `published_start`, `published_end`, `intermission_bias`, etc. A date outside the published range but inside the processing range is staging-only and raises: it must never produce a P3 ([ADR 0015](../../../docs/adr/0015-published-range-and-staging-only-dates.md)).
 
 **`finalizer:` section** — finalizer-specific fields, merged over `common` by `finalization/config/source_config.py`:
 

@@ -10,9 +10,12 @@ from enumeration import build_enumerator
 from enumeration.base import GranuleRef
 
 from utilities.pipeline_layout import (
+    crossover_filename,
+    crossover_prefix,
     daily_file_filename,
     daily_file_prefix,
     jobs_manifest_key,
+    published_jobs_manifest_key,
     run_params_key,
 )
 
@@ -38,6 +41,14 @@ def plan_jobs(
         existing: dict[date, datetime] = {}
     else:
         existing = scan_existing_p3_mod_times(bucket, source_config, start, end)
+        # A staging-only date never gets a P3, so its last product is the p2
+        # crossover file; without this it would be replanned on every run.
+        if source_config.has_staging_only(start, end):
+            xover = scan_existing_xover_p2_mod_times(bucket, source_config, start, end)
+            existing = {
+                **{d: m for d, m in existing.items() if not source_config.is_staging_only(d)},
+                **{d: m for d, m in xover.items() if source_config.is_staging_only(d)},
+            }
 
     jobs: list[dict] = []
     for d in dates_to_plan(start, end, by_date):
@@ -134,8 +145,47 @@ def scan_existing_p3_mod_times(
     return results
 
 
+def scan_existing_xover_p2_mod_times(
+    bucket: str,
+    source_config: PipelineInitSourceConfig,
+    start: date,
+    end: date,
+) -> dict[date, datetime]:
+    """Return mod-times of existing p2 crossover files in [start, end]."""
+    # Split on the sentinel before escaping: re.escape also escapes the
+    # hyphens in an ISO date, so a replace after escaping would match nothing.
+    head, tail = crossover_filename(source_config.source, _SENTINEL_DATE).split(
+        _SENTINEL_DATE.isoformat()
+    )
+    regex = re.compile(
+        r"(?:^|/)" + re.escape(head) + r"(\d{4}-\d{2}-\d{2})" + re.escape(tail) + "$"
+    )
+
+    paginator = _s3.get_paginator("list_objects_v2")
+
+    results: dict[date, datetime] = {}
+    for year in range(start.year, end.year + 1):
+        prefix = crossover_prefix(source_config.source, year, "p2")
+        pages = paginator.paginate(Bucket=bucket, Prefix=prefix)
+        for page in pages:
+            for obj in page.get("Contents", []):
+                match = regex.search(obj["Key"])
+                if not match:
+                    continue
+                file_date = date.fromisoformat(match.group(1))
+                if start <= file_date <= end:
+                    results[file_date] = obj["LastModified"]
+    return results
+
+
 def write_manifest(
-    bucket: str, source: str, run_id: str, jobs: list[dict], run_params: dict
+    bucket: str,
+    source: str,
+    run_id: str,
+    jobs: list[dict],
+    run_params: dict,
+    *,
+    published_jobs: list[dict],
 ) -> str:
     """Write the jobs manifest and a sibling ``run_params.json`` under this
     Source's leg of the run.
@@ -149,15 +199,20 @@ def write_manifest(
     it survives alongside the product-tier sidecar the Run summary reports from.
     It is deliberately separate from ``jobs.json`` to keep the manifest a bare
     list its iterators (Distributed Maps, merge_manifests) already depend on.
+
+    ``published_jobs`` is the subset in the Source's published range, written to
+    ``published_jobs.json`` for bad_pass, the finalizer, the publisher and the
+    product tier (ADR 0015).
     """
     key = jobs_manifest_key(source, run_id)
-    _s3.put_object(
-        Bucket=bucket,
-        Key=key,
-        Body=json.dumps(jobs),
-        ContentType="application/json",
-    )
-    logging.info(f"Wrote manifest to s3://{bucket}/{key}")
+    for k, body in ((key, jobs), (published_jobs_manifest_key(source, run_id), published_jobs)):
+        _s3.put_object(
+            Bucket=bucket,
+            Key=k,
+            Body=json.dumps(body),
+            ContentType="application/json",
+        )
+        logging.info(f"Wrote manifest to s3://{bucket}/{k}")
 
     params_key = run_params_key(source, run_id)
     _s3.put_object(

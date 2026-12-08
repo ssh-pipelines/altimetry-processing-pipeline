@@ -84,7 +84,9 @@ class TestSourceConfig(unittest.TestCase):
         cfg = get_source_config("S6")
         self.assertEqual(cfg.product_type, "reference")
         self.assertEqual(cfg.offset, S6_OFFSET)
-        self.assertEqual(cfg.start_date, date(2026, 1, 1))
+        # Processing starts before the published handoff (ADR 0015).
+        self.assertEqual(cfg.start_date, date(2025, 12, 10))
+        self.assertEqual(cfg.published_range()[0], date(2025, 12, 21))
         # reference source: no intermission bias
         self.assertEqual(cfg.intermission_bias, 0.0)
 
@@ -138,6 +140,22 @@ class TestSourceParam(unittest.TestCase):
         with self.assertLogs(level="WARNING") as cm:
             Finalizer(date(1990, 1, 1), "GSFC", "bucket")
         self.assertTrue(any("before" in msg for msg in cm.output))
+
+    @patch("finalization.finalizer.aws_manager")
+    def test_staging_only_date_raises(self, mock_aws):
+        """Staging-only dates run through p2 crossovers only (ADR 0015); a P3
+        for one would be shipped by the publisher under the shared line."""
+        mock_aws.fs.exists.return_value = False
+        for source, d in (("S6", date(2025, 12, 15)), ("GSFC", date(2025, 12, 25))):
+            with self.subTest(source=source), self.assertRaises(ValueError) as cm:
+                Finalizer(d, source, "bucket")
+            self.assertIn("staging-only", str(cm.exception))
+
+    @patch("finalization.finalizer.aws_manager")
+    def test_handoff_edges_are_finalized(self, mock_aws):
+        mock_aws.fs.exists.return_value = False
+        Finalizer(date(2025, 12, 20), "GSFC", "bucket")
+        Finalizer(date(2025, 12, 21), "S6", "bucket")
 
 
 # ---------------------------------------------------------------------------

@@ -7,7 +7,7 @@ orbital cycle, run ``xover_ssh``). The reference search crosses each high-lat
 seed pass against *every* reference pass (brute-force n×m, no candidate
 filters), groups the resulting crossings by reference pass number across
 cycles, and time-interpolates the reference ssha through the tightest
-before/after bracket to the high-lat crossover time (decisions 4/7/8).
+before/after bracket to the high-lat crossover time (decisions 4/7, ADR 0014).
 
 Day-filtering and time-sorting are *not* done here — they are output-shaping
 and belong to the accumulator.
@@ -15,7 +15,6 @@ and belong to the accumulator.
 
 from __future__ import annotations
 
-import math
 from collections import defaultdict
 from dataclasses import dataclass
 from typing import Iterator
@@ -149,45 +148,25 @@ class _RefCrossing:
     ref_ssha: float  # reference ssha at the crossover
 
 
-def _split_by_origin(crossings: list, window_cycles: int) -> Iterator[list]:
-    """Split a same-pass-number group into same-origin sub-groups (decision 8).
-
-    NASA-SSH P3 is byte-copied from whichever mission contributed (GSFC before
-    2026-01-01, S6 after), and those missions do not share cycle numbering. A
-    centered window straddling the transition can therefore group two
-    *non-co-located* observations under one pass number. Contributing missions
-    sit at cycle numbers thousands apart, so a contiguity split with a generous
-    gap threshold (the window span in cycles, +1 slack) cleanly separates
-    origins while never splitting a genuine within-mission before/after pair
-    (adjacent reference cycles differ by 1).
-    """
-    ordered = sorted(crossings, key=lambda c: c.ref_cycle)
-    gap_threshold = window_cycles + 1
-    group: list = [ordered[0]]
-    for prev, cur in zip(ordered, ordered[1:]):
-        if cur.ref_cycle - prev.ref_cycle > gap_threshold:
-            yield group
-            group = [cur]
-        else:
-            group.append(cur)
-    yield group
-
-
-def _bracket_and_interp(origin_group: list) -> ReferenceCrossover | None:
-    """Tightest before/after bracket for one same-origin group, interpolated.
+def _bracket_and_interp(crossings: list) -> ReferenceCrossover | None:
+    """Tightest before/after bracket for one reference pass number, interpolated.
 
     Uses the latest crossing with ``ref_time < t_hl`` and the earliest with
     ``ref_time >= t_hl`` (decision 4, 2026-07-16), then linearly interpolates
     the reference ssha in time to the high-lat crossover time. Returns ``None``
     if all crossings fall on one side of ``t_hl`` (no extrapolation).
 
+    The bracket may span contributing missions (ADR 0014): a pass number is the
+    same ground track on both sides of the GSFC -> S6 handoff, even though GSFC
+    keeps its own cycle sequence, so cycle numbers are not compared.
+
     ``t_hl`` (and the recorded high-lat side) is taken from the "after"
     crossing: because the reference mission repeats its ground track, every
     cycle crosses the fixed high-lat pass at essentially the same instant
     (< ~30 ms spread observed), so the anchor choice is numerically immaterial.
     """
-    before = [c for c in origin_group if c.ref_time < c.time1]
-    after = [c for c in origin_group if c.ref_time >= c.time1]
+    before = [c for c in crossings if c.ref_time < c.time1]
+    after = [c for c in crossings if c.ref_time >= c.time1]
     if not before or not after:
         return None
 
@@ -229,18 +208,14 @@ def find_reference_crossovers(
     For each high-lat seed pass (``tracks_on(day)``, plus overhanging passes
     reassembled by the loader), run ``xover_ssh`` against *every* reference pass
     in the window — no candidate filters (decision 7). Group the non-empty
-    crossings by reference pass number, split each group by origin (decision 8),
-    and emit one record per same-origin before/after bracket (decisions 4/5),
-    with the reference ssha time-interpolated to the high-lat crossover time.
+    crossings by reference pass number, and emit one record per before/after
+    bracket (decisions 4/5), with the reference ssha time-interpolated to the
+    high-lat crossover time.
 
     Seed tracks are iterated in ascending-trackid order; within a seed, groups
     are emitted in ascending reference-pass-number order for deterministic
     output before the accumulator's final time-sort.
     """
-    # Number of distinct reference cycles a single pass can appear in across the
-    # centered window — the gap threshold that separates contributing missions.
-    window_cycles = max(1, math.ceil(cfg.window_size / cfg.cycle_length))
-
     for track_1 in highlat_window.tracks_on(day):
         time_1, lonlat_1, ssh_1 = track_1.data
         if time_1.size <= 1:
@@ -274,7 +249,6 @@ def find_reference_crossovers(
             )
 
         for ref_pass in sorted(crossings_by_pass):
-            for origin_group in _split_by_origin(crossings_by_pass[ref_pass], window_cycles):
-                record = _bracket_and_interp(origin_group)
-                if record is not None:
-                    yield record
+            record = _bracket_and_interp(crossings_by_pass[ref_pass])
+            if record is not None:
+                yield record

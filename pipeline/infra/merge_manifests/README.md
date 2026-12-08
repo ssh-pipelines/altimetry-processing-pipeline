@@ -61,8 +61,14 @@ granules.
 
 ## A contested date fails the run
 
-The reference line's contributors are not guaranteed disjoint. GSFC ends 2025-12-31 and
-S6 starts 2026-01-01 cleanly, but **S6B starts 2025-11-26**, overlapping GSFC by five
+The merge reads each contributor's `published_jobs.json`, never its full `jobs.json`.
+GSFC and S6 overlap in processing range around the handoff by design, but S6's
+staging-only dates (2025-12-10 through 2025-12-20) are never published, so they neither
+contest GSFC's dates nor reach the grids
+([ADR 0015](../../../docs/adr/0015-published-range-and-staging-only-dates.md)).
+
+The reference line's contributors are not guaranteed disjoint. GSFC publishes through
+2025-12-20 and S6 from 2025-12-21 cleanly, but **S6B starts 2025-11-26**, overlapping GSFC by five
 weeks — and under the derived-identity rule both resolve to the same published key.
 
 Composing a contested date is a science decision that has not been made. Until it is,
@@ -70,7 +76,7 @@ the alternative to failing here is letting Map completion order pick which missi
 ships under a PO.DAAC-facing filename. `test_enabled_reference_sources_have_disjoint_ranges`
 in `utilities/tests/test_products.py` catches the same contention at review time, the
 moment someone sets `enabled: true` on S6B; this is the runtime half, and it has to exist
-because the registry test sees only declared date ranges, not what a hand-invoked window
+because the registry test sees only declared published ranges, not what a hand-invoked window
 actually planned.
 
 A missing contributor manifest is likewise an error rather than an empty contribution:

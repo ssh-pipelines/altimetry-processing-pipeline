@@ -64,8 +64,8 @@ xover:
   # The published reference along-track product, not a source: there is one
   # released along-track line per identity, so there is no version to choose.
   reference_product: NASA-SSH
-  # The reference mission's repeat period, not this Source's: on the reference
-  # path it only sets the origin-split gap threshold in find_reference_crossovers.
+  # The reference mission's repeat period, not this Source's: the reference
+  # path does not read it; the xover schema requires it.
   cycle_length: 9.9156
   # window_size/window_padding are interpreted as a CENTERED window for
   # reference crossovers (±): the reference mission repeats its ground track

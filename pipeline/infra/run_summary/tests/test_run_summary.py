@@ -215,7 +215,7 @@ class TestBuildSummary(unittest.TestCase):
         )
         self.assertEqual(
             summary["product_pipelines"]["along_track"]["manifests"],
-            ["pipeline_runs/GSFC/R1/jobs.json", "pipeline_runs/S6/R1/jobs.json"],
+            ["pipeline_runs/GSFC/R1/published_jobs.json", "pipeline_runs/S6/R1/published_jobs.json"],
         )
 
     def test_gridded_manifest_is_at_the_product_run_path(self):
@@ -235,7 +235,7 @@ class TestBuildSummary(unittest.TestCase):
         )
         self.assertEqual(
             summary["product_pipelines"]["along_track"]["manifests"],
-            ["pipeline_runs/S3B/R1/jobs.json"],
+            ["pipeline_runs/S3B/R1/published_jobs.json"],
         )
         self.assertNotIn("gridded", summary["product_pipelines"])
 
@@ -270,6 +270,59 @@ class TestManifestKeys(unittest.TestCase):
     def test_high_latitude_line_names_no_gridded_manifest(self):
         keys = summarizer.manifest_keys("NASA-SSH_S3B", "R1", ["S3B"])
         self.assertEqual(list(keys), ["along_track"])
+
+
+class TestStagingOnlyDates(unittest.TestCase):
+    """Dates outside a Source's published range run through p2 crossovers and
+    stop (ADR 0015). The along-track section reconciles only the published
+    manifest, so they are never reported missing a P3; they are counted apart."""
+
+    def _bucket(self):
+        full = ["2025-12-10", "2025-12-11", "2025-12-21"]
+        return FakeS3(
+            {
+                "pipeline_runs/S6/R1/jobs.json": json.dumps([{"date": d} for d in full]).encode(),
+                "pipeline_runs/S6/R1/published_jobs.json": json.dumps(
+                    [{"date": "2025-12-21"}]
+                ).encode(),
+                "pipeline_runs/S6/R1/results/finalizer/m/SUCCEEDED_0.json": _succeeded_file(
+                    [_outcome("finalizer", "2025-12-21", "daily_file_p3", "S6_2025-12-21.nc")]
+                ),
+            }
+        )
+
+    def test_staging_only_dates_are_not_missing(self):
+        s3 = self._bucket()
+        manifests, outcomes, _p, _bp = summarizer.gather(s3, "b", "NASA-SSH_S3B", "R1", ["S6"])
+        summary = summarizer.build_summary(
+            "NASA-SSH_S3B", "R1", ["S6"], manifests, outcomes, completed_at="t"
+        )
+        section = summary["product_pipelines"]["along_track"]
+        self.assertEqual(section["expected"], 1)
+        self.assertEqual(section["missing"], [])
+
+    def test_staging_only_dates_are_counted_and_rendered(self):
+        s3 = self._bucket()
+        rows = summarizer.staging_only_dates(s3, "b", "R1", ["S6"])
+        self.assertEqual(
+            rows, [{"source": "S6", "count": 2, "first": "2025-12-10", "last": "2025-12-11"}]
+        )
+        summary = summarizer.build_summary(
+            "NASA-SSH_S3B", "R1", ["S6"], {}, {}, staging_only=rows, completed_at="t"
+        )
+        _subject, body = summarizer.render_notification(summary)
+        self.assertIn("staging-only", body)
+        self.assertIn("S6 2 dates, 2025-12-10 → 2025-12-11", body)
+
+    def test_no_published_range_means_no_staging_only_rows(self):
+        dates = json.dumps([{"date": "2025-12-21"}]).encode()
+        s3 = FakeS3(
+            {
+                "pipeline_runs/S3B/R1/jobs.json": dates,
+                "pipeline_runs/S3B/R1/published_jobs.json": dates,
+            }
+        )
+        self.assertEqual(summarizer.staging_only_dates(s3, "b", "R1", ["S3B"]), [])
 
 
 class TestApplicablePipelines(unittest.TestCase):
@@ -591,9 +644,10 @@ class TestGatherAcrossContributors(unittest.TestCase):
         objects = {}
         for source, dates in (("GSFC", ["2025-12-30", "2025-12-31"]),
                               ("S6", ["2026-01-01", "2026-01-02"])):
-            objects[f"pipeline_runs/{source}/R1/jobs.json"] = json.dumps(
-                [{"date": d, "source": source} for d in dates]
-            ).encode()
+            for name in ("jobs.json", "published_jobs.json"):
+                objects[f"pipeline_runs/{source}/R1/{name}"] = json.dumps(
+                    [{"date": d, "source": source} for d in dates]
+                ).encode()
             objects[f"pipeline_runs/{source}/R1/results/finalizer/m/SUCCEEDED_0.json"] = (
                 _succeeded_file([
                     _outcome("finalizer", d, "daily_file_p3", f"{source}_{d}.nc")

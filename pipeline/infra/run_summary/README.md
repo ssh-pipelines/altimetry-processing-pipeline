@@ -7,7 +7,9 @@ envelope `{bucket, published_product, run_id, contributors}` it:
 
 1. resolves each **Product pipeline** the line runs (see *Only the tiers the line
    has*) and reads its manifest(s)' **Job specs** (expected dates) — one per
-   contributor on the source tier at `pipeline_runs/{source}/{run_id}/jobs.json`, one
+   contributor on the source tier at `pipeline_runs/{source}/{run_id}/published_jobs.json`
+   (staging-only dates are never finalized, so they are counted from the difference with
+   `jobs.json` and reported as `staging_only`, not reconciled; ADR 0015), one
    on the product tier at `pipeline_runs/{published_product}/{run_id}/sg_jobs.json`;
 2. reads **Job outcomes** from each owned stage's `ResultWriter` SUCCEEDED files
    (`along_track ← {finalizer, publisher_along_track}`,

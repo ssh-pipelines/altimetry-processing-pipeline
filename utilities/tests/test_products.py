@@ -174,12 +174,14 @@ class TestReferenceContributorsAreDisjoint(unittest.TestCase):
     execution order would decide what ships. This fails at review time, the
     moment someone flips `enabled: true`; the publisher's own refusal to compose
     is the runtime half.
+
+    Compared on the published range: processing ranges overlap at a handoff by
+    design, since staging-only dates are never published (ADR 0015).
     """
 
     @staticmethod
     def _range(source):
-        profile = get_source_profile(source)
-        return profile.start_date, profile.end_date or date.max
+        return get_source_profile(source).published_range()
 
     def test_enabled_reference_sources_have_disjoint_ranges(self):
         enabled = [

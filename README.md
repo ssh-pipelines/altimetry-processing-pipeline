@@ -133,6 +133,10 @@ Source-identity metadata used by multiple stages:
   staged in config ahead of its schedule
 - `start_date` — first date with available data
 - `end_date` (optional) — last date with available data; omit for ongoing collections
+- `published_start` / `published_end` (optional) — the published range, inside and
+  defaulting to `start_date`/`end_date`. Dates between the two are staging-only:
+  processed through p2 crossovers, never finalized or published
+  ([ADR 0015](docs/adr/0015-published-range-and-staging-only-dates.md))
 - `collections` — the upstream collection descriptors discovery reads
 
 ### Stage sections

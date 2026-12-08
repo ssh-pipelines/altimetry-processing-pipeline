@@ -165,6 +165,19 @@ def jobs_manifest_key(identity: str, run_id: str) -> str:
     return f"pipeline_runs/{identity}/{run_id}/jobs.json"
 
 
+def published_jobs_manifest_key(identity: str, run_id: str) -> str:
+    """The source-tier manifest restricted to the Source's published range.
+
+    bad_pass, the finalizer, the along-track publisher and the product tier read
+    this one; daily_file, xover and OER read `jobs_manifest_key`, which also
+    carries the staging-only dates (ADR 0015). Identical rows when the Source
+    declares no published range.
+
+    Example: pipeline_runs/S6/20250219T120000/published_jobs.json
+    """
+    return f"pipeline_runs/{identity}/{run_id}/published_jobs.json"
+
+
 def jobs_key_identity(jobs_key: str) -> tuple[str, str]:
     """The ``(identity, run_id)`` embedded in a jobs manifest key — the inverse of
     `jobs_manifest_key`.

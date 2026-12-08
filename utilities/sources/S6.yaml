@@ -2,7 +2,10 @@ common:
   product_type: reference
   discovery_type: cmr
   enabled: true
-  start_date: "2026-01-01"
+  # Staged from 2025-12-10 so OER on the first published day has its full
+  # backward crossover window; published from the handoff (ADR 0015).
+  start_date: "2025-12-10"
+  published_start: "2025-12-21"
   ground_speed: 5.7529
   sample_period: 1.0     # s
   collections:

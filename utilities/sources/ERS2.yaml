@@ -1,0 +1,76 @@
+common:
+  product_type: high_latitude
+  discovery_type: thredds
+  # Onboarded in dev; off until ERS-2 goes to production. A manual dev run needs
+  # true (start_run refuses a line with no enabled contributor).
+  enabled: false
+  # One orbit phase: the 35-day repeat, cycles 1-86, passes 1-1002. The first
+  # granule is C0001_P0001, 1995-05-15T22:09. Global coverage ends 2003-06-22,
+  # when the onboard tape recorder failed. After that the catalog holds only
+  # regional passes: 2003-07-01..07-02 (1875 valid points, north of 5N) and
+  # 2003-07-16..08-11 (502 granules, validation_flag 1 on every point), so they
+  # are out of scope. 78 days have no granule; the longest interior run is
+  # 2001-01-18..02-08 (22 days). They become empty daily files.
+  start_date: "1995-05-15"
+  end_date: "2003-06-22"
+  # 5th-95th percentile across the long passes 6.7226-6.7287.
+  ground_speed: 6.7275   # km/s, median ground speed over 51 long passes, 2000-05-10..2000-05-24 P1 (tools/compute_ground_speed.py)
+  # The Theil-Sen trend is +0.05 mm/yr. Yearly medians run 11.6 (2001) to 25.8 mm
+  # (1999). The 90-day low-pass is ~+1 cm high over 1998-04..1999-12 (cycles
+  # 32-48) and dips to -7 mm in 2001-02..03 (cycles 61-62), after the longest
+  # upstream gap. The median by latitude flattens and then falls in the north:
+  # the 10-degree band range is 9 mm over 1995-05..1998-03, 22 mm over
+  # 1998-04..2000-12 and 31 mm over 2001-01..2003-06.
+  # Known issue: the reference OER removes the north-south tilt (|N - S| under
+  # 1.3 mm in every half-year of the p2 crossovers), but a residual remains. The
+  # p2 band range is 4 mm over 1995-05..1998-03, 13 mm over 1998-04..2000-12
+  # and 9 mm over 2001-01..2003-06 (8.6 mm full record, against 2.6-5.9 mm for
+  # the other high-latitude sources). It is a dip at 10S-10N and a peak at 30S,
+  # strongest in 1998-2000.
+  intermission_bias: 0.0200   # m, median (ssh1 - ssh2) over 3062973 reference crossovers vs NASA-SSH, 1995-05-15..2003-06-22 p1 (tools/compute_intermission_bias.py)
+  sample_period: 0.980468   # s, median sample step over 431 passes, same window (tools/compute_ground_speed.py)
+  # tools/compute_sampling_drift.py, same window: local period within 0.025%, ambiguous-gap samples 0.29%
+  collections:
+    - shortname: dataset-l2p-uncross-calibrated-ntc-sla-e2
+      thredds_collection: dataset-l2p-uncross-calibrated-ntc-sla-e2
+      thredds_version: version_04_00
+      priority: 1
+      source_label: "NTC ERS-2 Global Ocean Along track Sea Level Anomalies L2P products"
+      source_url: "https://tds-odatis.aviso.altimetry.fr/thredds/catalog/dataset-l2p-uncross-calibrated-ntc-sla-e2/version_04_00/catalog.html"
+      reference: "https://www.aviso.altimetry.fr/"
+
+pipeline_init: {}
+
+daily_files:
+  smoothing:
+    sigma: 15
+
+finalizer:
+  # offset is a manual datum tie, kept as a separate lever from the measured
+  # intermission_bias (read from common). For L2P the intermission bias is the
+  # absolute tie, so offset is a deliberate no-op.
+  offset: 0.0
+  # Inherited unchanged. Over 78655 passes of p2 reference crossovers
+  # (1995-05-15..2003-06-22), per-pass |mean| p99 0.024 m and RMS p99 0.071 m;
+  # 16 passes flagged on 15 dates, 1999-10..2002-03, all on |mean|.
+  pass_flag:
+    mean_num: 15.0
+    rms_num: 25.0
+    mean_threshold: 0.1
+    rms_threshold: 0.27
+
+xover:
+  crossover_type: reference
+  # The published reference along-track product, not a source: there is one
+  # released along-track line per identity, so there is no version to choose.
+  reference_product: NASA-SSH
+  # The reference mission's repeat period, not this Source's: on the reference
+  # path it only sets the origin-split gap threshold in find_reference_crossovers.
+  cycle_length: 9.9156
+  # window_size/window_padding are interpreted as a CENTERED window for
+  # reference crossovers (±): the reference mission repeats its ground track
+  # every ~9.9 days, so ~12 days captures a before/after bracket for most
+  # crossings. A wider window (~20) brackets every crossing; calibrate later.
+  window_size: 12
+  window_padding: 2
+  max_pass_number: 9999

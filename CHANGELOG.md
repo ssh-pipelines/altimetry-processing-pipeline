@@ -50,6 +50,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   OER removes. The inherited pass-flag thresholds flag three of 135,984 passes. It is
   **disabled** (`enabled: false`, schedule staged with `cron: TBD`) until it goes to
   production.
+- ERS-2 as a `high_latitude` source (`utilities/sources/ERS2.yaml`), 1995-05-15
+  through 2003-06-22 from the AVISO `dataset-l2p-uncross-calibrated-ntc-sla-e2`
+  collection, one orbit phase (the 35-day repeat, cycles 1-86). The record ends at
+  the 2003-06-22 tape-recorder failure: later granules are regional, and from
+  2003-07-16 every point is rejected upstream. Its constants are measured:
+  `sample_period` 0.980468 s, `ground_speed` 6.7275 km/s, and `intermission_bias`
+  0.0200 m over 3,062,973 reference crossovers. Before OER the crossover
+  difference develops a north-south tilt from 1998 (north about 30 mm below south
+  by 2001); the reference OER removes it. A latitude residual of up to 13 mm
+  remains in 1998-2000, larger than for the other high-latitude sources, and is
+  recorded as a known issue. The inherited pass-flag thresholds flag 16 of 78,655
+  passes. It is **disabled** (`enabled: false`, schedule staged with `cron: TBD`)
+  until it goes to production.
 ### Fixed
 
 - On a date with bad passes, the finalizer NaN'd `ssha_smoothed` wherever

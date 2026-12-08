@@ -110,6 +110,14 @@ class Finalizer:
                 f"Processing date {self.processing_date} is after "
                 f"{self.source} end date {self.config.end_date}"
             )
+        if self.config.is_staging_only(self.processing_date):
+            # Staging-only dates feed a neighbour's crossover/OER windows and must
+            # never produce a P3 the publisher would ship (ADR 0015).
+            start, end = self.config.published_range()
+            raise ValueError(
+                f"{self.processing_date} is a staging-only date for {self.source} "
+                f"(published range {start}..{end}); it is not finalized"
+            )
 
     def _load_bad_passes(self, bucket: str) -> pd.DataFrame:
         s3_key = s3_uri(bucket, bad_pass_key(self.source, self.processing_date))

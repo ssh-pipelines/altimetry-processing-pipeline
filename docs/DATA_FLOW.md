@@ -32,8 +32,8 @@ only the tiers the line has.
 flowchart TB
     subgraph UP["Reference-mission runs — PO.DAAC granules via CMR"]
         direction LR
-        GSFC["<b>GSFC</b><br/>1992-10-25 → 2025-12-31"]
-        S6A["<b>S6A</b><br/>2026-01-01 →"]
+        GSFC["<b>GSFC</b><br/>1992-10-25 → 2025-12-20<br/>(staged to 2025-12-31)"]
+        S6A["<b>S6A</b><br/>2025-12-21 →<br/>(staged from 2025-12-10)"]
         S6B["<b>S6B</b><br/>TBD → TBD"]
     end
 

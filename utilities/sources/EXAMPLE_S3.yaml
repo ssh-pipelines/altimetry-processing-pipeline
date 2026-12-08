@@ -8,7 +8,14 @@ common:
   # registry is not thereby in a run. Defaults to false, so a source can be
   # staged in config ahead of its schedule.
   enabled: false
+  # Processing range. start_date is required; end_date is optional (open end).
   start_date: "2020-01-01"
+  # Optional published range inside the processing range; defaults to it. Dates
+  # outside it are staging-only: processed through p2 crossovers so a handoff
+  # neighbour's OER sees full self-crossover windows, never finalized or
+  # published (ADR 0015).
+  # published_start: "2020-01-11"
+  # published_end: "2030-01-01"
   ground_speed: 5.7582   # km/s, median 1 Hz ground speed
   sample_period: 1.0     # s between along-track samples, measured; defaults to 1.0
   source_bucket: "example-source-bucket"

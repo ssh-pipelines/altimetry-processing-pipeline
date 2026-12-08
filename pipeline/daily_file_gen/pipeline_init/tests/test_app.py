@@ -44,9 +44,27 @@ class TestHandlerReturnShape(unittest.TestCase):
         result = self._run("GSFC")
         self.assertEqual(
             set(result),
-            {"jobs_key", "bucket", "source", "run_id", "published_product", "job_count"},
+            {
+                "jobs_key",
+                "bucket",
+                "source",
+                "run_id",
+                "published_product",
+                "job_count",
+                "published_jobs_key",
+                "published_job_count",
+            },
         )
         self.assertEqual(result["job_count"], 0)
+
+    def test_staging_only_jobs_are_not_counted_as_published(self):
+        jobs = [{"date": "2025-12-20"}, {"date": "2025-12-21"}]
+        result = self._run("S6", jobs=jobs)
+        self.assertEqual(result["job_count"], 2)
+        self.assertEqual(result["published_job_count"], 1)
+        self.assertEqual(
+            result["published_jobs_key"], f"pipeline_runs/S6/{RUN_ID}/published_jobs.json"
+        )
 
     def test_unconfigured_source_raises(self):
         with self.assertRaises(ValueError):
@@ -71,6 +89,7 @@ class TestRunIdIsSuppliedNotMinted(unittest.TestCase):
             handler({"bucket": "b", "source": "S6", "run_id": RUN_ID}, None)
         bucket, source, run_id, jobs, _params = write.call_args.args
         self.assertEqual((bucket, source, run_id, jobs), ("b", "S6", RUN_ID, []))
+        self.assertEqual(write.call_args.kwargs["published_jobs"], [])
 
     def test_run_id_is_echoed_for_the_parent(self):
         self.assertEqual(self._handler_run_id(), RUN_ID)
@@ -108,6 +127,8 @@ class TestPerSourceParamsSidecar(unittest.TestCase):
         self.assertEqual(params["start"], "1990-01-01")
         self.assertEqual(params["resolved_start"], "1992-10-25")
         self.assertEqual(params["resolved_end"], "2025-12-31")
+        self.assertEqual(params["published_start"], "1992-10-25")
+        self.assertEqual(params["published_end"], "2025-12-20")
         self.assertFalse(params["defaults_used"])
 
 

@@ -17,6 +17,11 @@ pick which mission's data ships under a PO.DAAC-facing filename.
 this is the runtime half, and it has to exist because the registry test sees
 only declared date ranges, not what a hand-invoked window actually planned.
 
+It reads each contributor's **published** manifest, never its full `jobs.json`:
+staging-only dates (ADR 0015) are processed only so a neighbour's OER sees full
+crossover windows, and would otherwise both leak into the grids and contest the
+neighbour's published dates.
+
 Deliberately layout-free: it is handed every key it reads and the one key it
 writes, so it needs no `utilities` and stays a self-contained zip target
 (ADR 0004). `start_run` owns the addresses.
@@ -84,13 +89,13 @@ def lambda_handler(event, context):
     product_jobs_key = event["product_jobs_key"]
 
     # Each entry is one contributor's source-tier result, as returned by its
-    # branch of the Map: at minimum `{source, jobs_key}`.
+    # branch of the Map: at minimum `{source, published_jobs_key}`.
     source_results = event.get("source_results") or []
 
     manifests = {}
     for result in source_results:
         source = result["source"]
-        jobs_key = result["jobs_key"]
+        jobs_key = result["published_jobs_key"]
         manifests[source] = _read_manifest(bucket, jobs_key)
         logger.info("Read %d job specs from %s (%s)", len(manifests[source]), jobs_key, source)
 

@@ -46,7 +46,9 @@
         "source": "{% $states.input.source %}",
         "run_id": "{% $states.input.run_id %}",
         "published_product": "{% $states.input.published_product %}",
-        "job_count": "{% $states.input.job_count %}"
+        "job_count": "{% $states.input.job_count %}",
+        "published_jobs_key": "{% $states.input.published_jobs_key %}",
+        "published_job_count": "{% $states.input.published_job_count %}"
       },
       "End": true
     },
@@ -128,7 +130,7 @@
         }
       },
       "Output": "{% $states.input %}",
-      "Next": "Bad Pass Execution",
+      "Next": "Has Published Jobs?",
       "Catch": [
         {
           "ErrorEquals": ["States.ALL"],
@@ -137,13 +139,38 @@
         }
       ]
     },
+    "Has Published Jobs?": {
+      "Type": "Choice",
+      "Comment": "Staging-only dates stop after the p2 crossovers (ADR 0015). bad_pass and the finalizer read the published manifest; when it is empty there is nothing to finalize.",
+      "Choices": [
+        {
+          "Next": "Bad Pass Execution",
+          "Condition": "{% $states.input.published_job_count > 0 %}"
+        }
+      ],
+      "Default": "No Published Jobs"
+    },
+    "No Published Jobs": {
+      "Type": "Pass",
+      "Output": {
+        "jobs_key": "{% $states.input.jobs_key %}",
+        "bucket": "{% $states.input.bucket %}",
+        "source": "{% $states.input.source %}",
+        "run_id": "{% $states.input.run_id %}",
+        "published_product": "{% $states.input.published_product %}",
+        "job_count": "{% $states.input.job_count %}",
+        "published_jobs_key": "{% $states.input.published_jobs_key %}",
+        "published_job_count": "{% $states.input.published_job_count %}"
+      },
+      "End": true
+    },
     "Bad Pass Execution": {
       "Type": "Task",
       "Resource": "arn:aws:states:::states:startExecution.sync:2",
       "Arguments": {
         "StateMachineArn": "arn:aws:states:${AWS_REGION}:${AWS_ACCOUNT_ID}:stateMachine:nasa-ssh-pipeline-${STAGE}-bad_pass-sm",
         "Input": {
-          "jobs_key": "{% $states.input.jobs_key %}",
+          "jobs_key": "{% $states.input.published_jobs_key %}",
           "bucket": "{% $states.input.bucket %}",
           "source": "{% $states.input.source %}"
         }
@@ -164,7 +191,7 @@
       "Arguments": {
         "StateMachineArn": "arn:aws:states:${AWS_REGION}:${AWS_ACCOUNT_ID}:stateMachine:nasa-ssh-pipeline-${STAGE}-finalizer-sm",
         "Input": {
-          "jobs_key": "{% $states.input.jobs_key %}",
+          "jobs_key": "{% $states.input.published_jobs_key %}",
           "bucket": "{% $states.input.bucket %}",
           "source": "{% $states.input.source %}"
         }
@@ -175,7 +202,9 @@
         "source": "{% $states.input.source %}",
         "run_id": "{% $states.input.run_id %}",
         "published_product": "{% $states.input.published_product %}",
-        "job_count": "{% $states.input.job_count %}"
+        "job_count": "{% $states.input.job_count %}",
+        "published_jobs_key": "{% $states.input.published_jobs_key %}",
+        "published_job_count": "{% $states.input.published_job_count %}"
       },
       "Catch": [
         {

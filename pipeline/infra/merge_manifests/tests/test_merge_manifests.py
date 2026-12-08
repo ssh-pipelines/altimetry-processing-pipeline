@@ -53,9 +53,9 @@ class _MergeCase(unittest.TestCase):
         objects = {}
         source_results = []
         for source, jobs in per_source.items():
-            jobs_key = f"pipeline_runs/{source}/{RUN_ID}/jobs.json"
+            jobs_key = f"pipeline_runs/{source}/{RUN_ID}/published_jobs.json"
             objects[jobs_key] = json.dumps(jobs).encode()
-            source_results.append({"source": source, "jobs_key": jobs_key})
+            source_results.append({"source": source, "published_jobs_key": jobs_key})
         app.s3 = FakeS3(objects)
         result = app.lambda_handler(
             {
@@ -185,6 +185,52 @@ class TestContestedDates(_MergeCase):
         self.assertEqual(len(written), 2)
 
 
+class TestStagingOnlyDatesStayOut(_MergeCase):
+    """GSFC and S6 overlap in processing range across the handoff but not in
+    published range (ADR 0015). The merge reads only the published manifests, so
+    S6's staging-only dates neither contest GSFC's nor reach the grids."""
+
+    def test_reads_published_manifest_not_full_jobs(self):
+        full = f"pipeline_runs/S6/{RUN_ID}/jobs.json"
+        published = f"pipeline_runs/S6/{RUN_ID}/published_jobs.json"
+        gsfc = f"pipeline_runs/GSFC/{RUN_ID}/published_jobs.json"
+        app.s3 = FakeS3(
+            {
+                full: json.dumps([_spec("2025-12-20", "S6"), _spec("2025-12-21", "S6")]).encode(),
+                published: json.dumps([_spec("2025-12-21", "S6")]).encode(),
+                gsfc: json.dumps([_spec("2025-12-20", "GSFC")]).encode(),
+            }
+        )
+        result = app.lambda_handler(
+            {
+                "bucket": "b",
+                "published_product": "NASA-SSH",
+                "product_jobs_key": PRODUCT_KEY,
+                "source_results": [
+                    {"source": "GSFC", "jobs_key": "unused", "published_jobs_key": gsfc},
+                    {"source": "S6", "jobs_key": full, "published_jobs_key": published},
+                ],
+            },
+            None,
+        )
+        written = json.loads(app.s3.objects[result["jobs_key"]])
+        self.assertEqual([j["date"] for j in written], ["2025-12-20", "2025-12-21"])
+
+    def test_a_result_without_a_published_manifest_fails(self):
+        """Falling back to `jobs_key` would let staging-only dates ship."""
+        app.s3 = FakeS3({"pipeline_runs/S6/R/jobs.json": b"[]"})
+        with self.assertRaises(KeyError):
+            app.lambda_handler(
+                {
+                    "bucket": "b",
+                    "published_product": "NASA-SSH",
+                    "product_jobs_key": PRODUCT_KEY,
+                    "source_results": [{"source": "S6", "jobs_key": "pipeline_runs/S6/R/jobs.json"}],
+                },
+                None,
+            )
+
+
 class TestMalformedInput(_MergeCase):
     def test_a_missing_contributor_manifest_fails(self):
         """Not an empty contribution: every contributor in the fan-out ran
@@ -199,14 +245,14 @@ class TestMalformedInput(_MergeCase):
                     "published_product": "NASA-SSH",
                     "product_jobs_key": PRODUCT_KEY,
                     "source_results": [
-                        {"source": "S6", "jobs_key": "pipeline_runs/S6/R/jobs.json"}
+                        {"source": "S6", "published_jobs_key": "pipeline_runs/S6/R/published_jobs.json"}
                     ],
                 },
                 None,
             )
 
     def test_a_non_list_manifest_fails(self):
-        app.s3 = FakeS3({"pipeline_runs/S6/R/jobs.json": b'{"date": "2026-02-09"}'})
+        app.s3 = FakeS3({"pipeline_runs/S6/R/published_jobs.json": b'{"date": "2026-02-09"}'})
         with self.assertRaises(ValueError):
             app.lambda_handler(
                 {
@@ -214,7 +260,7 @@ class TestMalformedInput(_MergeCase):
                     "published_product": "NASA-SSH",
                     "product_jobs_key": PRODUCT_KEY,
                     "source_results": [
-                        {"source": "S6", "jobs_key": "pipeline_runs/S6/R/jobs.json"}
+                        {"source": "S6", "published_jobs_key": "pipeline_runs/S6/R/published_jobs.json"}
                     ],
                 },
                 None,

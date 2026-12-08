@@ -44,6 +44,7 @@ def handler(event, context):
         s3, bucket, published_product, run_id, contributors
     )
     failures = summarizer.read_failures(s3, bucket, contributors, run_id)
+    staging_only = summarizer.staging_only_dates(s3, bucket, run_id, contributors)
     summary = summarizer.build_summary(
         published_product,
         run_id,
@@ -53,6 +54,7 @@ def handler(event, context):
         run_params=run_params,
         bad_pass_results=bad_pass_results,
         failures=failures,
+        staging_only=staging_only,
     )
 
     key = summarizer.summary_key(published_product, run_id)

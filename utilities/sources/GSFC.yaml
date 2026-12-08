@@ -3,7 +3,10 @@ common:
   discovery_type: cmr
   enabled: true
   start_date: "1992-10-25"
-  end_date: "2025-12-31"
+  end_date: "2025-12-31"   # upstream V6.1 ends here
+  # Handoff to S6 moved earlier so both sides see full self-crossover windows;
+  # 2025-12-21..31 is staging-only (ADR 0015).
+  published_end: "2025-12-20"
   ground_speed: 5.7582   # km/s, median 1 Hz ground speed over 1915 long passes
   sample_period: 1.0     # s
   collections:

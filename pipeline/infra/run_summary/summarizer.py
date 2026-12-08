@@ -27,6 +27,7 @@ from datetime import datetime, timezone
 from utilities.job_outcome import SKIPPED, SUCCESS
 from utilities.pipeline_layout import (
     jobs_manifest_key,
+    published_jobs_manifest_key,
     run_params_key,
     run_summary_key,
     sg_jobs_key,
@@ -73,7 +74,9 @@ PRODUCT_TIER = "product"
 PRODUCT_PIPELINES = {
     "along_track": {
         "tier": SOURCE_TIER,
-        "manifest": lambda identity, run_id: jobs_manifest_key(identity, run_id),
+        # The published manifest: staging-only dates (ADR 0015) are never
+        # finalized, so they are counted by `staging_only_dates`, not reconciled.
+        "manifest": lambda identity, run_id: published_jobs_manifest_key(identity, run_id),
         "deliverables": [
             {"kind": "daily_file_p3", "stage": "finalizer", "anchor": True, "conditional": False},
             {
@@ -256,6 +259,24 @@ def manifest_keys(published_product: str, run_id: str, contributors: list[str]) 
     return keys
 
 
+def staging_only_dates(s3, bucket: str, run_id: str, contributors: list[str]) -> list[dict]:
+    """Per-contributor dates processed through p2 crossovers but outside the
+    published range: the difference between its `jobs.json` and
+    `published_jobs.json`. Not reconciled, since xover and OER emit no Job
+    outcomes (ADR 0005); reported so the along-track count is not mistaken for
+    everything the run processed."""
+    rows = []
+    for source in contributors:
+        full = manifest_dates(read_manifest(s3, bucket, jobs_manifest_key(source, run_id)))
+        published = set(
+            manifest_dates(read_manifest(s3, bucket, published_jobs_manifest_key(source, run_id)))
+        )
+        dates = [d for d in full if d not in published]
+        if dates:
+            rows.append({"source": source, "count": len(dates), "first": dates[0], "last": dates[-1]})
+    return rows
+
+
 def build_summary(
     published_product: str,
     run_id: str,
@@ -266,6 +287,7 @@ def build_summary(
     run_params: dict | None = None,
     bad_pass_results: list[dict] | None = None,
     failures: list[dict] | None = None,
+    staging_only: list[dict] | None = None,
     completed_at: str | None = None,
 ) -> dict:
     """Assemble the Run summary artifact.
@@ -293,6 +315,8 @@ def build_summary(
         # A list on the along-track side: naming only one of several contributors'
         # manifests would point a reader at an incomplete picture of the run.
         section["manifests"] = keys[name]
+        if cfg["tier"] == SOURCE_TIER:
+            section["staging_only"] = staging_only or []
         product_pipelines[name] = section
 
     return {
@@ -675,6 +699,11 @@ def render_notification(summary: dict) -> tuple[str, str]:
         lines.append(f"{name} (expected {section['expected']}):")
         if name == "along_track":
             lines += _along_track_lines(section["deliverables"], published)
+            for row in section.get("staging_only") or []:
+                lines.append(
+                    f"  staging-only (through p2 crossovers, not published): "
+                    f"{row['source']} {row['count']} dates, {row['first']} → {row['last']}"
+                )
             # bad_pass runs inside the along-track chain (between xover_p2 and the
             # finalizer); its diagnostic counts belong under this section, not as a
             # trailing block.

@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- The GSFC → S6 handoff in the NASA-SSH reference line moves from 2026-01-01 to
+  2025-12-21, so that both sides have full self-crossover and OER windows on every
+  published day. Before, up to 48% of self crossovers were lost on 2025-12-31 and
+  2026-01-01. A Source may now declare a published range (`published_start`,
+  `published_end`) inside its `start_date`/`end_date`:
+  - GSFC publishes through 2025-12-20 and is staged through 2025-12-31.
+  - S6 is staged from 2025-12-10 and publishes from 2025-12-21.
+
+  Dates outside the published range are staging-only. They run daily_file, xover
+  and OER, and they are never finalized or published.
+  - `pipeline_init` writes a sibling `published_jobs.json`.
+  - bad_pass, the finalizer, the along-track publisher, `merge_manifests` and the
+    Run summary read it.
+  - The finalizer refuses a staging-only date.
+
+  The published NASA-SSH along-track files for 2025-12-21 through 2025-12-31 change
+  from GSFC to S6. They need to be redelivered to PO.DAAC, and the gridded and ENSO
+  products over that window need regenerating
+  ([ADR 0015](docs/adr/0015-published-range-and-staging-only-dates.md)).
+
 ### Added
 - `tools/local_daily_files.py` builds P1 daily files for a THREDDS Source on local disk,
   using the same discovery (`ThreddsEnumerator`) and processing (`DailyFileJob`) as the

@@ -12,12 +12,12 @@ For each invocation, the Lambda:
    - **CMR** (`cmr`): Queries NASA CMR for granule modification times using the source's configured `concept_id`(s). For sources with multiple collections (e.g., S6), resolves per-cycle/pass priority so the highest-priority collection wins.
    - **THREDDS** (`thredds`): Crawls the AVISO THREDDS catalog for the configured `thredds_collection` / `thredds_version`, walking per-cycle catalogs to enumerate granules. The modification time is the processing-date token parsed out of each granule's filename — AVISO's catalog exposes no per-file timestamp.
    - **S3 bucket** (`s3_bucket`): Lists the source bucket and extracts modification times from S3 object metadata. If the source provides a `cycle_index_key`, reads a JSON index mapping cycle filenames to date ranges and uses the `LastModified` of covering cycle files as the source modification time for each date.
-4. **Compares timestamps** — a date with granules needs processing if no daily file exists, or if the newest granule was modified after the daily file was last generated. With `force_update`, all dates are included unconditionally.
+4. **Compares timestamps** — a date with granules needs processing if no daily file exists, or if the newest granule was modified after the daily file was last generated. A **staging-only date** (in the processing range, outside the published range) never gets a P3, so its p2 crossover file stands in for the daily file in this comparison ([ADR 0015](../../../docs/adr/0015-published-range-and-staging-only-dates.md)). With `force_update`, all dates are included unconditionally.
 5. **Fills interior gaps** — some sources have dates with no upstream granules at all (GSFC 6.1 has one spanning 2019-02-24 through 2019-03-06). Those dates are planned with an empty `granules` list, which `daily_files` turns into an empty daily file carrying the expected structure and metadata.
 
    A granule-less date is only filled when it falls *before* the last date that has granules, i.e. when upstream coverage resumes after it. Granule-less dates at the trailing edge are skipped: upstream products land well behind real time, so their emptiness usually means "not published yet", and writing empty files there would churn the weekly simple grids and ENSO products until the data arrives. If nothing at all is enumerated for the range, nothing is planned — so **backfilling a known gap requires a range that extends past it**, far enough that real granules bound the gap on the late side.
-6. **Writes the jobs manifest** to `s3://{bucket}/pipeline_runs/{source}/{run_id}/jobs.json` containing one entry per date that needs processing, plus a sibling `run_params.json` recording the `resolved_start`/`resolved_end` this source capped to (and the overrides it was given). The `run_id` is **not** minted here — `start_run` mints one per run and hands it to every contributor, so the source tier's manifests and the product tier's share an identity; `merge_manifests` reads each contributor's manifest at exactly this address. The params are a *separate* sidecar so `jobs.json` stays the bare list its iterators (the Distributed Maps, `merge_manifests`) depend on. Two sidecars exist per run and answer different questions: `start_run`'s records how the run was *invoked* and is the one `run_summary` reports, while this one records what the window *resolved to* for this source, which differs per contributor.
-7. **Returns** `jobs_key`, `bucket`, `source`, `run_id`, `published_product`, and `job_count` — these fields are threaded through the rest of this contributor's branch. `published_product` is derived from the source's `product_type` and is what the publisher keys on; it is echoed back although the parent already knows it, so a mismatch surfaces as a publication shortfall rather than a wrong destination.
+6. **Writes the jobs manifest** to `s3://{bucket}/pipeline_runs/{source}/{run_id}/jobs.json` containing one entry per date that needs processing, plus a sibling `run_params.json` recording the `resolved_start`/`resolved_end` this source capped to (and the overrides it was given). The `run_id` is **not** minted here — `start_run` mints one per run and hands it to every contributor, so the source tier's manifests and the product tier's share an identity; `merge_manifests` reads each contributor's manifest at exactly this address. A second sibling, `published_jobs.json`, holds the same entries restricted to the source's published range; bad_pass, the finalizer, the along-track publisher and `merge_manifests` read it, so staging-only dates stop after the p2 crossovers. The two are identical for a source with no published range. The params sidecar also records `published_start`/`published_end`. The params are a *separate* sidecar so `jobs.json` stays the bare list its iterators (the Distributed Maps, `merge_manifests`) depend on. Two sidecars exist per run and answer different questions: `start_run`'s records how the run was *invoked* and is the one `run_summary` reports, while this one records what the window *resolved to* for this source, which differs per contributor.
+7. **Returns** `jobs_key`, `bucket`, `source`, `run_id`, `published_product`, `job_count`, `published_jobs_key` and `published_job_count` — these fields are threaded through the rest of this contributor's branch. `published_product` is derived from the source's `product_type` and is what the publisher keys on; it is echoed back although the parent already knows it, so a mismatch surfaces as a publication shortfall rather than a wrong destination.
 
 ## The default window is the source's whole span
 
@@ -63,14 +63,16 @@ indistinguishable from none.
   "source": "S6",
   "run_id": "20250219T120000",
   "published_product": "NASA-SSH",
-  "job_count": 12
+  "job_count": 12,
+  "published_jobs_key": "pipeline_runs/S6/20250219T120000/published_jobs.json",
+  "published_job_count": 12
 }
 ```
 
 The output is consumed directly by the next Step Function state (Daily File Execution),
 threaded through the rest of this source's along-track chain, and returned as this
 contributor's result to the parent's source-tier Map — where `merge_manifests` reads
-`source` and `jobs_key` off it.
+`source` and `published_jobs_key` off it.
 
 ### Jobs manifest format
 
@@ -91,7 +93,9 @@ source genuinely has no data for.
 | Path | Description |
 |------|-------------|
 | `daily_files/p3/{source}/{year}/` | Existing daily files queried for modification times (read) |
-| `pipeline_runs/{source}/{run_id}/jobs.json` | Jobs manifest written for downstream stages (write) |
+| `pipeline_runs/{source}/{run_id}/jobs.json` | Jobs manifest for daily_file, xover and OER (write) |
+| `pipeline_runs/{source}/{run_id}/published_jobs.json` | The published-range subset, for bad_pass, finalizer and publisher (write) |
+| `crossovers/p2/{source}/{year}/` | Up-to-date check for staging-only dates (list) |
 | `pipeline_runs/{source}/{run_id}/run_params.json` | Per-source resolved-window sidecar (write) |
 
 Both the prefix and the filename come from `utilities.pipeline_layout`
@@ -113,6 +117,7 @@ The `common` fields this stage uses:
 | `discovery_type`   | Which enumerator finds upstream granules — `cmr`, `thredds`, or `s3_bucket` |
 | `start_date`       | First date with available data                                     |
 | `end_date`         | *(optional)* Last date with available data; omit for ongoing collections |
+| `published_start` / `published_end` | *(optional)* Published range inside the processing range; defaults to it |
 | `collections`      | Upstream collection descriptors with `priority` (lower = preferred) |
 | `source_bucket`    | *(`s3_bucket` discovery only)* S3 bucket containing source files |
 | `source_prefix_pattern` | *(`s3_bucket` only)* S3 prefix pattern with `{source}`, `{year}` placeholders |
@@ -150,7 +155,8 @@ Invoked as the first state ("Init pipeline") in `state_machines/at_pipeline.asl.
 
 ```
 Init pipeline (this Lambda)
-  → Daily File → Xover (p1) → OER → Xover (p2) → Bad Pass → Finalizer
+  → Daily File → Xover (p1) → OER → Xover (p2)            (jobs.json)
+  → Has Published Jobs? → Bad Pass → Finalizer            (published_jobs.json)
 ```
 
 ## Running tests

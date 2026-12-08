@@ -117,8 +117,14 @@ class SourceCommon:
     # the high-latitude YAMLs (and S6B) can be configured ahead of their
     # schedules.
     enabled: bool = False
+    # Processing range: the dates a Source is staged for. The published range
+    # sits inside it and defaults to it. Dates outside the published range are
+    # staging-only: processed through p2 crossovers so a neighbour's OER and
+    # bad_pass see full self-crossover windows, never finalized (ADR 0015).
     start_date: date_type
     end_date: date_type | None = None
+    published_start: date_type | None = None
+    published_end: date_type | None = None
     collections: list[CollectionConfig] = field(default_factory=list)
     source_bucket: str | None = None
     source_prefix_pattern: str | None = None
@@ -129,6 +135,43 @@ class SourceCommon:
     # oerfit converts crossover *time* to distance and must not see the rate.
     sample_period: float = 1.0
     intermission_bias: float = 0.0
+
+    def published_range(self) -> tuple[date_type, date_type]:
+        """Inclusive published range; an open end is ``date.max``."""
+        start = self.published_start or self.start_date
+        end = self.published_end or self.end_date or date_type.max
+        return start, end
+
+    def is_published(self, d: date_type) -> bool:
+        start, end = self.published_range()
+        return start <= d <= end
+
+    def is_staging_only(self, d: date_type) -> bool:
+        """In the processing range but outside the published range."""
+        in_processing = self.start_date <= d <= (self.end_date or date_type.max)
+        return in_processing and not self.is_published(d)
+
+    def has_staging_only(self, start: date_type, end: date_type) -> bool:
+        """Whether [start, end] touches a staging-only date. Both ranges are
+        contiguous, so clipping to the processing range and comparing the
+        clipped endpoints suffices."""
+        lo = max(start, self.start_date)
+        hi = min(end, self.end_date or date_type.max)
+        return lo <= hi and not (self.is_published(lo) and self.is_published(hi))
+
+
+def _check_published_range(cfg: SourceCommon) -> None:
+    start, end = cfg.published_range()
+    processing_end = cfg.end_date or date_type.max
+    if start > end:
+        raise ValueError(
+            f"{cfg.source}: published range starts {start} after it ends {end}"
+        )
+    if start < cfg.start_date or end > processing_end:
+        raise ValueError(
+            f"{cfg.source}: published range {start}..{end} is outside the "
+            f"processing range {cfg.start_date}..{cfg.end_date}"
+        )
 
 
 T = TypeVar("T", bound=SourceCommon)
@@ -189,10 +232,9 @@ def _load_yaml(source: str) -> dict:
 def _parse_common_section(common: dict) -> dict:
     """Apply lightweight type conversions to a 'common' YAML section."""
     parsed = {**common}
-    if "start_date" in parsed and isinstance(parsed["start_date"], str):
-        parsed["start_date"] = date_type.fromisoformat(parsed["start_date"])
-    if "end_date" in parsed and isinstance(parsed["end_date"], str):
-        parsed["end_date"] = date_type.fromisoformat(parsed["end_date"])
+    for key in ("start_date", "end_date", "published_start", "published_end"):
+        if isinstance(parsed.get(key), str):
+            parsed[key] = date_type.fromisoformat(parsed[key])
     if "collections" in parsed and parsed["collections"] is not None:
         parsed["collections"] = [
             CollectionConfig(**c) for c in parsed["collections"]
@@ -216,7 +258,9 @@ def load_source_config(
     stage_section = (raw.get(stage) or {}) if stage else {}
 
     merged = {"source": source, **common, **stage_section}
-    return dataclass_cls(**merged)
+    cfg = dataclass_cls(**merged)
+    _check_published_range(cfg)
+    return cfg
 
 
 def get_source_profile(source: str) -> SourceCommon:

@@ -3,8 +3,6 @@ FROM ${BASE_IMAGE}
 
 COPY --from=ghcr.io/astral-sh/uv:0.11.26 /uv /bin/uv
 
-RUN dnf install -y gcc gcc-c++ && dnf clean all
-
 # Stage deps from the `simple_grids` extra in the repo-root pyproject.toml,
 # resolved via uv.lock. Exported + installed in a cached layer that only busts
 # on pyproject.toml / uv.lock changes (not on stage or shared-package edits).

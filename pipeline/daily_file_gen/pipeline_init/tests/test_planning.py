@@ -5,7 +5,12 @@ from unittest.mock import MagicMock, patch
 
 from config.source_config import get_source_config
 from enumeration.base import GranuleRef
-from planning import dates_to_plan, plan_jobs, write_manifest
+from planning import (
+    dates_to_plan,
+    plan_jobs,
+    scan_existing_xover_p2_mod_times,
+    write_manifest,
+)
 
 
 class TestPlanJobs(unittest.TestCase):
@@ -227,6 +232,40 @@ class TestWriteManifest(unittest.TestCase):
         _key, written = self._write()
         body = written["pipeline_runs/S6/20260219T120000/published_jobs.json"]
         self.assertEqual(json.loads(body), [{"date": "2026-02-10"}])
+
+
+class TestScanExistingXoverP2(unittest.TestCase):
+    """Runs the real filename match against listed keys. The planning tests
+    patch the scanner out, which is how a regex that matched nothing shipped:
+    re.escape turned the hyphenated sentinel date into `1900\\-01\\-01`, so the
+    date substitution was a no-op and every staging-only date was replanned."""
+
+    def _scan(self, keys, start=date(2025, 12, 10), end=date(2025, 12, 31)):
+        mod = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        paginator = MagicMock()
+        paginator.paginate.return_value = [{"Contents": [{"Key": k, "LastModified": mod} for k in keys]}]
+        with patch("planning._s3") as s3:
+            s3.get_paginator.return_value = paginator
+            return scan_existing_xover_p2_mod_times("b", get_source_config("S6"), start, end)
+
+    def test_matches_crossover_filenames(self):
+        found = self._scan(
+            [
+                "crossovers/p2/S6/2025/xovers_S6-2025-12-10.nc",
+                "crossovers/p2/S6/2025/xovers_S6-2025-12-20.nc",
+            ]
+        )
+        self.assertEqual(set(found), {date(2025, 12, 10), date(2025, 12, 20)})
+
+    def test_ignores_other_sources_and_dates_outside_the_window(self):
+        found = self._scan(
+            [
+                "crossovers/p2/S6/2025/xovers_S6B-2025-12-11.nc",
+                "crossovers/p2/S6/2025/xovers_S6-2025-12-01.nc",
+                "crossovers/p2/S6/2025/notes.txt",
+            ]
+        )
+        self.assertEqual(found, {})
 
 
 class TestStagingOnlyPlanning(unittest.TestCase):

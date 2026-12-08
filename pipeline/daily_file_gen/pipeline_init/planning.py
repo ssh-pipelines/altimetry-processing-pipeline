@@ -152,11 +152,14 @@ def scan_existing_xover_p2_mod_times(
     end: date,
 ) -> dict[date, datetime]:
     """Return mod-times of existing p2 crossover files in [start, end]."""
-    sample_filename = crossover_filename(source_config.source, _SENTINEL_DATE)
-    pattern = re.escape(sample_filename).replace(
-        _SENTINEL_DATE.isoformat(), r"(\d{4}-\d{2}-\d{2})"
+    # Split on the sentinel before escaping: re.escape also escapes the
+    # hyphens in an ISO date, so a replace after escaping would match nothing.
+    head, tail = crossover_filename(source_config.source, _SENTINEL_DATE).split(
+        _SENTINEL_DATE.isoformat()
     )
-    regex = re.compile(pattern)
+    regex = re.compile(
+        r"(?:^|/)" + re.escape(head) + r"(\d{4}-\d{2}-\d{2})" + re.escape(tail) + "$"
+    )
 
     paginator = _s3.get_paginator("list_objects_v2")
 

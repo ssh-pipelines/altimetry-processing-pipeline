@@ -12,7 +12,7 @@ import re
 import unittest
 from pathlib import Path
 
-from utilities import targets
+from utilities import errors, targets
 
 TEMPLATE_DIR = Path(__file__).resolve().parents[2] / "state_machines"
 
@@ -31,6 +31,21 @@ DISTRIBUTED_ONLY_FIELDS = (
     "ToleratedFailurePercentage",
     "ToleratedFailurePercentagePath",
 )
+
+
+def _task_states(states: dict) -> list[tuple[str, dict]]:
+    """Every Task state, descending into Map and Parallel branches."""
+    found = []
+    for name, state in states.items():
+        if state.get("Type") == "Task":
+            found.append((name, state))
+        elif state.get("Type") == "Map":
+            processor = state.get("ItemProcessor") or state.get("Iterator") or {}
+            found += _task_states(processor.get("States", {}))
+        elif state.get("Type") == "Parallel":
+            for branch in state.get("Branches", []):
+                found += _task_states(branch.get("States", {}))
+    return found
 
 
 def _templates() -> list[Path]:
@@ -99,6 +114,42 @@ class TestMapModeFields(unittest.TestCase):
             if _mode(map_state) == "DISTRIBUTED" and "ResultWriter" in map_state
         ]
         self.assertTrue(writers)
+
+
+class TestRetriers(unittest.TestCase):
+    def test_custom_error_names_are_defined_in_utilities_errors(self):
+        """Step Functions matches `ErrorEquals` by string, so a misspelt or
+        renamed handler error deploys clean and silently never retries."""
+        for template in _templates():
+            definition = json.loads(template.read_text())
+            for name, state in _task_states(definition["States"]):
+                for retrier in state.get("Retry", []) + state.get("Catch", []):
+                    for error in retrier["ErrorEquals"]:
+                        if error.startswith(("States.", "Lambda.")):
+                            continue
+                        with self.subTest(template=template.name, state=name, error=error):
+                            self.assertTrue(
+                                isinstance(getattr(errors, error, None), type),
+                                f"{error} is not an exception class in utilities/errors.py",
+                            )
+
+    def test_daily_file_retries_upstream_unavailable_in_a_new_invocation(self):
+        """Pins issue #77: three ENVI items failed back to back on ConnectTimeout
+        from one warm container. Retries here are new invocations, so they can
+        reach AVISO from another container."""
+        definition = json.loads((TEMPLATE_DIR / "daily_file.asl.json").read_text())
+        tasks = dict(_task_states(definition["States"]))
+        retriers = [
+            r
+            for r in tasks["Invoke Daily Files"]["Retry"]
+            if r["ErrorEquals"] == [errors.UpstreamUnavailable.__name__]
+        ]
+        self.assertEqual(len(retriers), 1)
+        retrier = retriers[0]
+        self.assertEqual(retrier["IntervalSeconds"], 60)
+        self.assertEqual(retrier["MaxAttempts"], 2)
+        self.assertEqual(retrier["BackoffRate"], 2)
+        self.assertEqual(retrier["JitterStrategy"], "FULL")
 
 
 class TestLambdaArns(unittest.TestCase):

@@ -8,9 +8,10 @@ import json
 import unittest
 from unittest.mock import patch
 
+import requests
 from app import handler
 
-from utilities.errors import PipelineError
+from utilities.errors import PipelineError, UpstreamUnavailable
 
 
 class TestDailyFilesHandler(unittest.TestCase):
@@ -66,6 +67,47 @@ class TestDailyFilesHandler(unittest.TestCase):
         self.assertEqual(payload["errorType"], "RuntimeError")
         self.assertEqual(payload["errorMessage"], "boom")
         self.assertEqual(payload["input"], event)
+        self.assertNotIsInstance(ctx.exception, UpstreamUnavailable)
+
+    @patch("app.daily_file_job")
+    def test_connection_failure_raises_upstream_unavailable(self, mock_job):
+        """The daily_file Map retries UpstreamUnavailable by name, in a new
+        invocation that can land on a container that can reach the host."""
+        event = {
+            "bucket": "my-bucket",
+            "date": "2006-07-23",
+            "source": "ENVI",
+            "granules": [],
+        }
+        for exc in (
+            requests.exceptions.ConnectTimeout("connect timed out"),
+            requests.exceptions.ConnectionError("connection refused"),
+            requests.exceptions.ReadTimeout("read timed out"),
+        ):
+            with self.subTest(exc=type(exc).__name__):
+                mock_job.start_job.side_effect = exc
+                with self.assertRaises(UpstreamUnavailable) as ctx:
+                    handler(event, None)
+
+                self.assertIsInstance(ctx.exception, PipelineError)
+                payload = json.loads(str(ctx.exception))
+                self.assertEqual(payload["errorType"], type(exc).__name__)
+                self.assertEqual(payload["input"], event)
+
+    @patch("app.daily_file_job")
+    def test_http_status_error_is_not_upstream_unavailable(self, mock_job):
+        """A 4xx/5xx that survived the adapter's retries is an answer from the
+        host, not an unreachable host; retrying the item would not change it."""
+        mock_job.start_job.side_effect = requests.exceptions.HTTPError("404 Client Error")
+        event = {
+            "bucket": "my-bucket",
+            "date": "2006-07-23",
+            "source": "ENVI",
+            "granules": [],
+        }
+        with self.assertRaises(PipelineError) as ctx:
+            handler(event, None)
+        self.assertNotIsInstance(ctx.exception, UpstreamUnavailable)
 
 
 if __name__ == "__main__":

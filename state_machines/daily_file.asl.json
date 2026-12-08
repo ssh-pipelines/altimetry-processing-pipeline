@@ -54,6 +54,13 @@
                 "MaxAttempts": 5,
                 "BackoffRate": 2,
                 "JitterStrategy": "FULL"
+              },
+              {
+                "ErrorEquals": ["UpstreamUnavailable"],
+                "IntervalSeconds": 60,
+                "MaxAttempts": 2,
+                "BackoffRate": 2,
+                "JitterStrategy": "FULL"
               }
             ],
             "End": true

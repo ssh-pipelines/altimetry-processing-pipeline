@@ -66,6 +66,23 @@ class TestParseFailedItem(unittest.TestCase):
         self.assertEqual(result["input"], {"date": "2025-02-01", "source": "S3B"})
         self.assertEqual(result["category"], "Code failure")
 
+    def test_upstream_unavailable_reports_the_inner_cause(self):
+        """daily_files raises UpstreamUnavailable, a PipelineError subclass, on a
+        connection failure; once the Map's retries are spent the item is reported
+        by its underlying requests error like any other packaged failure."""
+        inner = json.dumps(
+            {
+                "errorType": "ConnectTimeout",
+                "errorMessage": "HTTPSConnectionPool(host='tds-odatis.aviso.altimetry.fr')",
+                "input": {"date": "2006-07-23", "source": "ENVI"},
+            }
+        )
+        outer = json.dumps({"errorType": "UpstreamUnavailable", "errorMessage": inner})
+        result = app._parse_failed_item({"Cause": outer, "Error": "UpstreamUnavailable"})
+        self.assertEqual(result["errorType"], "ConnectTimeout")
+        self.assertEqual(result["input"], {"date": "2006-07-23", "source": "ENVI"})
+        self.assertEqual(result["category"], "Code failure")
+
     def test_sm_envelope_wrapping_lambda_failure(self):
         """Parent SM Catch sees a child-SM-failure envelope; the leaf is nested inside."""
         leaf = json.dumps(

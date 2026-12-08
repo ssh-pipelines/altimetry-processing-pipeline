@@ -97,6 +97,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with `cron: TBD`) until it goes to production.
 ### Fixed
 
+- A `daily_file` item that fails on a connection error or timeout to the data host
+  is retried twice by the Map, as a new Lambda invocation, before it counts as
+  failed. On the Envisat pass 3 run three items failed on `ConnectTimeout` to AVISO
+  back to back from one container. The handler raises `UpstreamUnavailable` (a
+  `PipelineError` subclass) for these, and the failure notification still reports
+  the underlying `requests` error (#77).
 - Reference crossovers bracket across the GSFC to S6 handoff in the reference line.
   The search split each reference pass number's crossings wherever the cycle number
   jumped, so it dropped every bracket with GSFC (cycle 1226) before and S6 (cycle

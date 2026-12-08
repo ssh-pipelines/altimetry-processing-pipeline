@@ -53,3 +53,8 @@ schedules:
     enabled: false
     input:
       published_product: NASA-SSH_ERS2
+  nasa-ssh-s3a:
+    cron: "TBD"
+    enabled: false
+    input:
+      published_product: NASA-SSH_S3A

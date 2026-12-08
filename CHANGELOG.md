@@ -63,6 +63,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   recorded as a known issue. The inherited pass-flag thresholds flag 16 of 78,655
   passes. It is **disabled** (`enabled: false`, schedule staged with `cron: TBD`)
   until it goes to production.
+- Sentinel-3A as a `high_latitude` source (`utilities/sources/S3A.yaml`), 2016-06-28
+  through 2026-07-18 from the AVISO `dataset-l2p-uncross-calibrated-ntc-sla-s3a-1hz`
+  collection, one orbit phase (the 27-day repeat, cycles 6-141; cycles 1-5 are
+  published only in `version_03_00`). Its constants are measured: `sample_period`
+  1.0 s, `ground_speed` 6.6940 km/s, and `intermission_bias` 0.0210 m over 4,320,426
+  reference crossovers, the same against GSFC (to 2025-12-31) and S6 to 0.1 mm.
+  AVISO's own `inter_mission_bias` steps by 8 mm at cycle 135 (2026-01-10) with no
+  matching step in the crossovers. The reference OER reduces the latitude structure
+  of the crossover difference from 12.7 to 4.8 mm. The inherited pass-flag thresholds
+  flag none of 103,922 passes. It is **disabled** (`enabled: false`, schedule staged
+  with `cron: TBD`) until it goes to production.
 ### Fixed
 
 - The `simple_grids` image no longer installs `gcc`/`gcc-c++`. They pulled in

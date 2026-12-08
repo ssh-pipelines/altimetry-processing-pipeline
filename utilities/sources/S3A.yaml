@@ -1,9 +1,9 @@
 common:
   product_type: high_latitude
   discovery_type: thredds
-  # A manual dev run needs true (start_run refuses a line with no enabled
-  # contributor); set back to false after onboarding unless going to production.
-  enabled: true
+  # Onboarded in dev; off until Sentinel-3A goes to production. A manual dev run
+  # needs true (start_run refuses a line with no enabled contributor).
+  enabled: false
   # One orbit phase: the 27-day repeat, cycles 6-141, passes 1-770, no day
   # without a granule. The first granule is C0006_P0001, 2016-06-28T21:37; the
   # last is C0141_P0770, ending 2026-07-18T21:27. Cycles 1-5 are published only
@@ -41,7 +41,9 @@ finalizer:
   # intermission_bias (read from common). For L2P the intermission bias is the
   # absolute tie, so offset is a deliberate no-op.
   offset: 0.0
-  # Inherited; recalibrated against the p2 crossover statistics.
+  # Inherited unchanged. Over 103922 passes of p2 reference crossovers
+  # (2016-06-28..2026-07-18), per-pass |mean| p99 0.023 m and RMS p99 0.069 m;
+  # no pass flagged.
   pass_flag:
     mean_num: 15.0
     rms_num: 25.0

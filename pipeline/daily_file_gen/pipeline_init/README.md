@@ -136,6 +136,7 @@ Current sources (those with a `pipeline_init:` section):
 | ENVI   | `thredds` | high_latitude  | 1 |
 | AL     | `thredds` | high_latitude  | 1 |
 | ERS2   | `thredds` | high_latitude  | 1 |
+| S3A    | `thredds` | high_latitude  | 1 |
 | EXAMPLE_S3 | `s3_bucket` | reference | 1 (template, not a real source) |
 
 To add a new source, create `utilities/sources/{source}.yaml` with a `common` block and

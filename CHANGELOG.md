@@ -65,6 +65,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   until it goes to production.
 ### Fixed
 
+- The `simple_grids` image no longer installs `gcc`/`gcc-c++`. They pulled in
+  `kernel6.18-headers`, flagged critical for CVE-2026-99362 (nfsd), and every
+  `simple_grids` dependency ships a prebuilt wheel, so nothing is compiled.
 - On a date with bad passes, the finalizer NaN'd `ssha_smoothed` wherever
   `nasa_flag == 1`, which included every P1-flagged point, not only the bad
   passes. It now NaNs the bad-pass points only. P1's `nasa_flag` is applied to

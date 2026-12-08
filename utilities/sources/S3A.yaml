@@ -12,7 +12,13 @@ common:
   end_date: "2026-07-18"
   # 5th-95th percentile across the long passes 6.6899-6.6965.
   ground_speed: 6.6940   # km/s, median ground speed over 99 long passes, 2021-03-15..2021-03-29 P1 (tools/compute_ground_speed.py)
-  intermission_bias: 0     # PLACEHOLDER, measured in pass 2
+  # The Theil-Sen trend is -0.03 mm/yr. Yearly medians run 19.6 (2023) to 22.6 mm
+  # (2025); the GSFC-referenced days (to 2025-12-31) read 21.0 mm and the
+  # S6-referenced days 21.1 mm. The median by latitude rises from ~15 mm at 40-50S
+  # to ~27 mm at 60N (10-degree band range 12.3 mm, N - S +4.5 mm). AVISO's
+  # inter_mission_bias steps from -0.0409 to -0.0489 m at cycle 135 (2026-01-10);
+  # the crossovers show no matching step (C133 22.0, C135 21.3, C136-141 20.9 mm).
+  intermission_bias: 0.0210   # m, median (ssh1 - ssh2) over 4320426 reference crossovers vs NASA-SSH, 2016-06-28..2026-07-18 p1 (tools/compute_intermission_bias.py)
   # Whole-second steps on every pass: per-pass medians 1.000000-1.000000.
   sample_period: 1.0   # s, median sample step over 429 passes, same window (tools/compute_ground_speed.py)
   collections:

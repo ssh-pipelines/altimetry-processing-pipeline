@@ -90,17 +90,18 @@ class TestProductTierManifest(_MergeCase):
             self.assertNotIn("source", job)
 
     def test_unions_dates_across_contributors_in_order(self):
-        """GSFC ends 2025-12-31 and S6 starts 2026-01-01, so a run spanning the
-        handover sees both contributors with disjoint dates."""
+        """GSFC publishes through 2025-12-20 and S6 from 2025-12-21, so a run
+        spanning the handover sees both contributors with disjoint published
+        dates."""
         result, written = self.run_handler(
             {
-                "S6": [_spec("2026-01-02", "S6"), _spec("2026-01-01", "S6")],
-                "GSFC": [_spec("2025-12-31", "GSFC"), _spec("2025-12-30", "GSFC")],
+                "S6": [_spec("2025-12-22", "S6"), _spec("2025-12-21", "S6")],
+                "GSFC": [_spec("2025-12-20", "GSFC"), _spec("2025-12-19", "GSFC")],
             }
         )
         self.assertEqual(
             [j["date"] for j in written],
-            ["2025-12-30", "2025-12-31", "2026-01-01", "2026-01-02"],
+            ["2025-12-19", "2025-12-20", "2025-12-21", "2025-12-22"],
         )
         self.assertEqual(result["date_count"], 4)
 
@@ -178,8 +179,8 @@ class TestContestedDates(_MergeCase):
     def test_disjoint_contributors_do_not_trip_the_guard(self):
         _result, written = self.run_handler(
             {
-                "GSFC": [_spec("2025-12-31", "GSFC")],
-                "S6": [_spec("2026-01-01", "S6")],
+                "GSFC": [_spec("2025-12-20", "GSFC")],
+                "S6": [_spec("2025-12-21", "S6")],
             }
         )
         self.assertEqual(len(written), 2)

@@ -636,18 +636,25 @@ class TestGatherAcrossContributors(unittest.TestCase):
     """The source tier is read once per contributor and concatenated.
 
     Reconciling one contributor's leg would report a shortfall for every other
-    contributor's dates — on a clean run. GSFC ends 2025-12-31 and S6 starts
-    2026-01-01, so a run over the handover has both.
+    contributor's dates — on a clean run. GSFC publishes through 2025-12-20 and S6
+    from 2025-12-21, so a run over the handover has both. Each also stages a date
+    past its side of the handover (ADR 0015); those are in `jobs.json` only and
+    must not be reconciled.
     """
+
+    _PUBLISHED = (("GSFC", ["2025-12-19", "2025-12-20"]), ("S6", ["2025-12-21", "2025-12-22"]))
+    _STAGING_ONLY = {"GSFC": ["2025-12-21"], "S6": ["2025-12-20"]}
 
     def _handover_bucket(self):
         objects = {}
-        for source, dates in (("GSFC", ["2025-12-30", "2025-12-31"]),
-                              ("S6", ["2026-01-01", "2026-01-02"])):
-            for name in ("jobs.json", "published_jobs.json"):
-                objects[f"pipeline_runs/{source}/R1/{name}"] = json.dumps(
-                    [{"date": d, "source": source} for d in dates]
-                ).encode()
+        for source, dates in self._PUBLISHED:
+            staged = sorted(dates + self._STAGING_ONLY[source])
+            objects[f"pipeline_runs/{source}/R1/jobs.json"] = json.dumps(
+                [{"date": d, "source": source} for d in staged]
+            ).encode()
+            objects[f"pipeline_runs/{source}/R1/published_jobs.json"] = json.dumps(
+                [{"date": d, "source": source} for d in dates]
+            ).encode()
             objects[f"pipeline_runs/{source}/R1/results/finalizer/m/SUCCEEDED_0.json"] = (
                 _succeeded_file([
                     _outcome("finalizer", d, "daily_file_p3", f"{source}_{d}.nc")
@@ -671,7 +678,7 @@ class TestGatherAcrossContributors(unittest.TestCase):
         )
         self.assertEqual(
             summarizer.manifest_dates(manifests["along_track"]),
-            ["2025-12-30", "2025-12-31", "2026-01-01", "2026-01-02"],
+            ["2025-12-19", "2025-12-20", "2025-12-21", "2025-12-22"],
         )
 
     def test_outcomes_concatenate_across_contributors(self):
@@ -695,6 +702,16 @@ class TestGatherAcrossContributors(unittest.TestCase):
         self.assertEqual(at["deliverables"]["daily_file_p3"]["produced"], 4)
         self.assertEqual(at["missing"], [])
 
+    def test_staging_only_dates_are_counted_per_contributor(self):
+        rows = summarizer.staging_only_dates(self._handover_bucket(), "b", "R1", ["GSFC", "S6"])
+        self.assertEqual(
+            rows,
+            [
+                {"source": "GSFC", "count": 1, "first": "2025-12-21", "last": "2025-12-21"},
+                {"source": "S6", "count": 1, "first": "2025-12-20", "last": "2025-12-20"},
+            ],
+        )
+
     def test_reading_one_contributor_only_would_have_shown_a_shortfall(self):
         """The regression this guards: the pre-Phase-4 shape reconciled a single
         jobs_key, which under a product-keyed run is one contributor's leg."""
@@ -713,7 +730,7 @@ class TestGatherAcrossContributors(unittest.TestCase):
             s3.objects[
                 f"pipeline_runs/{source}/R1/results/bad_pass/m/SUCCEEDED_0.json"
             ] = _bad_pass_succeeded_file(
-                [{"date": "2025-12-30", "source": source, "count": count}]
+                [{"date": "2025-12-20", "source": source, "count": count}]
             )
         _m, _o, _p, bad_pass = summarizer.gather(s3, "b", "NASA-SSH", "R1", ["GSFC", "S6"])
         self.assertEqual(summarizer.summarize_bad_passes(bad_pass)["total_flagged"], 7)

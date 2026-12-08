@@ -20,6 +20,7 @@ than an edit to it.
 | [0011](0011-count-based-smoother-gap-fill.md) | The smoother fills land gaps by counting omitted samples from each gap's length in local sample periods, replacing the integer-second grid. A uniform grid at one configured period was rejected because ERS-1 and Jason-1 clocks drift up to half a period within a pass. | Accepted · 2026-10-23 |
 | [0012](0012-orbit-swap-in-numpy.md) | The S6 orbit swap is ported from JPL's C program to numpy, removing the netCDF-C build and its bundled libraries, and now corrects `ssha_nr` rather than `ssha`. Keeping the C on AL2023 via SPAL or a source build was rejected: either ships unscanned shared libraries on `LD_LIBRARY_PATH`, and the port agrees with the C to a few nm. | Accepted · 2026-11-16
 | [0013](0013-sampling-drift-checks-the-smoother.md) | The onboarding drift tool checks a source's sampling against the count-based smoother (0011) — filter width and ambiguous gap counts, measured with the smoother's own functions — instead of the uniform-grid misalignment threshold issue #56 specified, which ERS-1 fails while smoothing correctly. | Accepted · 2026-11-23 |
+| [0014](0014-reference-brackets-span-contributors.md) | A reference-crossover before/after bracket may span contributing missions in the reference line. The cycle-number origin split was removed: GSFC keeps its own cycle sequence but shares S6's pass numbers and ground tracks, so the split dropped every bracket across the 2026-01-01 handoff. | Accepted · 2026-12-08 — supersedes decision 8 under 0006 |
 
 ## Writing a new one
 

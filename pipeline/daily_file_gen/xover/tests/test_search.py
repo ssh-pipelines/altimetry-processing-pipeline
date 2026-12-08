@@ -2,8 +2,8 @@
 
 Exercises ``find_reference_crossovers`` (and its bracketing/interpolation) with
 hand-built ``TrackWindow`` fixtures — no S3, no xarray, no real granules — so the
-group-by-pass, tightest-bracket, time-interpolation, same-origin, and
-single-sided-skip behaviours (decisions 4/7/8) are pinned deterministically.
+group-by-pass, tightest-bracket, time-interpolation, contributor-handoff, and
+single-sided-skip behaviours (decisions 4/7, ADR 0014) are pinned deterministically.
 
 Geometry: a high-lat seed pass runs diagonally up-right (8,64)->(12,66); each
 reference pass runs down-right (8,66)->(12,64), so they cross at (10, 65). An
@@ -154,37 +154,30 @@ class SingleSidedSkipTestCase(unittest.TestCase):
         self.assertEqual(records, [])
 
 
-class SameOriginTestCase(unittest.TestCase):
-    """A pass number shared across two contributing missions never brackets across
-    the origin gap (decision 8) — cycle numbers thousands apart are split."""
+class ContributorHandoffTestCase(unittest.TestCase):
+    """A bracket spanning the GSFC -> S6 handoff in the reference line (ADR 0014).
+
+    GSFC keeps its own cycle sequence after it switches to S6 data, so the last
+    GSFC cycle (1226) and the first S6 cycle (189) are far apart in number but
+    the same pass number is the same ground track one repeat apart. Until ADR
+    0014 these pairs were split by cycle number and dropped.
+    """
 
     @classmethod
     def setUpClass(cls):
         cls.cfg = get_source_config("S3B")
-
-    def test_cross_origin_pair_not_formed(self):
-        # Same pass 140, but one crossing from a GSFC-range cycle and one from an
-        # S6-range cycle: the huge cycle gap splits them, so neither side has a
-        # same-origin partner -> no record.
         ref = _ref_window(
-            _ref_pass(300, 140, offset_days=-3, ssh=0.2),  # GSFC-range origin
-            _ref_pass(9300, 140, offset_days=3, ssh=0.4),  # S6-range origin
+            _ref_pass(1226, 140, offset_days=-5, ssh=0.2),  # last GSFC cycle
+            _ref_pass(189, 140, offset_days=5, ssh=0.4),  # first S6 cycle
         )
-        records = list(find_reference_crossovers(_hl_window(), ref, self.cfg, DAY))
-        self.assertEqual(records, [])
+        cls.records = list(find_reference_crossovers(_hl_window(), ref, cls.cfg, DAY))
 
-    def test_same_origin_pair_still_brackets(self):
-        # Two adjacent same-origin cycles bracket normally even with an unrelated
-        # far-origin crossing present.
-        ref = _ref_window(
-            _ref_pass(1192, 140, offset_days=-2, ssh=0.2),
-            _ref_pass(1193, 140, offset_days=2, ssh=0.4),
-            _ref_pass(9300, 140, offset_days=1, ssh=5.0),  # other origin, single-sided
-        )
-        records = list(find_reference_crossovers(_hl_window(), ref, self.cfg, DAY))
-        self.assertEqual(len(records), 1)
-        self.assertEqual(records[0].ref_cycle_before, 1192)
-        self.assertEqual(records[0].ref_cycle_after, 1193)
+    def test_brackets_across_handoff(self):
+        self.assertEqual(len(self.records), 1)
+        r = self.records[0]
+        self.assertEqual(r.ref_cycle_before, 1226)
+        self.assertEqual(r.ref_cycle_after, 189)
+        self.assertAlmostEqual(r.ssh2, 0.3, places=6)
 
 
 class MultiPassTestCase(unittest.TestCase):

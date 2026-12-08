@@ -36,6 +36,7 @@ _HL_DIR = os.path.join(GOLDEN_DIR, "S3B")
 DAY = np.datetime64("2025-02-07")
 SOURCE = "S3B"
 DF_VERSION = "p1"
+REPEAT_DAYS = 9.9156  # reference mission ground-track repeat
 
 # Local high-lat granules (D-1..D+1 overhang for the seed day).
 _HL_FILES = {
@@ -166,12 +167,14 @@ class ReferenceRealDataTestCase(unittest.TestCase):
         self.assertTrue(np.all(ssh2 >= lo - 1e-9))
         self.assertTrue(np.all(ssh2 <= hi + 1e-9))
 
-    def test_same_origin_bracket(self):
-        # Both bracket cycles come from the same contributing mission (decision 8):
-        # their cycle numbers are adjacent, never thousands apart.
-        cb = self.ds["ref_cycle_before"].values
-        ca = self.ds["ref_cycle_after"].values
-        self.assertTrue(np.all(np.abs(ca - cb) < 100))
+    def test_bracket_spans_one_repeat(self):
+        # Before and after are the same reference ground track one repeat apart.
+        # Cycle numbers are not compared: they jump at a contributor handoff
+        # (ADR 0014).
+        span = (
+            self.ds["ref_time_after"].values - self.ds["ref_time_before"].values
+        ) / np.timedelta64(1, "D")
+        self.assertTrue(np.all(np.abs(span - REPEAT_DAYS) < 0.05), span.min())
 
     def test_attrs_name_both_missions(self):
         self.assertIn("S3B", self.ds.attrs["satellite_names"])

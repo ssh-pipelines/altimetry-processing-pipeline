@@ -76,6 +76,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with `cron: TBD`) until it goes to production.
 ### Fixed
 
+- Reference crossovers bracket across the GSFC to S6 handoff in the reference line.
+  The search split each reference pass number's crossings wherever the cycle number
+  jumped, so it dropped every bracket with GSFC (cycle 1226) before and S6 (cycle
+  189) after, even though the two share pass numbers and ground tracks. Every
+  high-latitude Source had 0 reference crossovers on 2025-12-31 and 2026-01-01 and
+  fewer from 2025-12-24 to 2026-01-09. Local C2 data now gives 1,128-1,181 per day
+  over 2025-12-30 to 2026-01-02. Reference crossover files and the OER, bad-pass and
+  finalized outputs downstream of them change over that range once reprocessed
+  ([ADR 0014](docs/adr/0014-reference-brackets-span-contributors.md)).
 - The `simple_grids` image no longer installs `gcc`/`gcc-c++`. They pulled in
   `kernel6.18-headers`, flagged critical for CVE-2026-99362 (nfsd), and every
   `simple_grids` dependency ships a prebuilt wheel, so nothing is compiled.

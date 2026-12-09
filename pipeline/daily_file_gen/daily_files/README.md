@@ -132,6 +132,8 @@ To add a new source, create `utilities/sources/{source}.yaml` with a `common` bl
 
 Defined in `state_machines/daily_file.asl.json`. First invokes a PODAAC credentials update Lambda, then uses a Distributed Map (max concurrency 500) that reads dates from a jobs manifest in S3 and invokes the `daily_files` Lambda for each date. Results are written to `pipeline_runs/results/daily_file/` in S3.
 
+When a job fails on a connection error or timeout (`requests` `ConnectionError` or `Timeout`) the handler raises `UpstreamUnavailable`, a `PipelineError` subclass, and the Map retries the item twice, 60 s then 120 s apart with full jitter. The `requests` adapter has already retried inside the invocation by then, but all of those attempts ran in one container, and a warm container can lose its route to AVISO for minutes. A Map retry is a new invocation with its own timeout and can land on another container. Every other failure, including an HTTP status error, is a plain `PipelineError` and is not retried.
+
 ## Running tests
 
 From the repo root (after `uv sync --extra dev`):

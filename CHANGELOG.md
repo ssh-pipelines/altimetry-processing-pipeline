@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.2.0] - 2026-12-14
+
 ### Changed
 - The GSFC → S6 handoff in the NASA-SSH reference line moves from 2026-01-01 to
   2025-12-21, so both sides have full self-crossover and OER windows on every
@@ -230,7 +232,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Releases before 2.2.0 predate this changelog; see the git tags for their contents:
 [v2.1.0], [v2.0.0], [v1.1.0].
 
-[Unreleased]: https://github.com/ssh-pipelines/altimetry-processing-pipeline/compare/v3.1.0...HEAD
+[Unreleased]: https://github.com/ssh-pipelines/altimetry-processing-pipeline/compare/v3.2.0...HEAD
+[3.2.0]: https://github.com/ssh-pipelines/altimetry-processing-pipeline/compare/v3.1.0...v3.2.0
 [3.1.0]: https://github.com/ssh-pipelines/altimetry-processing-pipeline/compare/v3.0.1...v3.1.0
 [3.0.1]: https://github.com/ssh-pipelines/altimetry-processing-pipeline/compare/v3.0.0...v3.0.1
 [3.0.0]: https://github.com/ssh-pipelines/altimetry-processing-pipeline/compare/v2.4.0...v3.0.0
